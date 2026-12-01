@@ -6,6 +6,7 @@
   import { Persisted } from '../../lib/persisted.svelte';
   import { SAMPLE_TEXT } from '../../lib/sampleText';
   import Details from './Details.svelte';
+  import Num from './Num.svelte';
   import RenderView from './RenderView.svelte';
 
   const text = new Persisted('count.text', '');
@@ -17,13 +18,28 @@
   const selected = $derived(text.current.slice(selStart, selEnd));
   const selectedStats = $derived(selected ? measure(selected) : null);
   const gs = $derived(graphemes(text.current));
+  // 改行を CRLF で数えるかなど、カード間で共有する設定
+  const settings = new Persisted('count.settings', {
+    crlf: false,
+    genkou: '400',
+    pairHalfwidth: true,
+    indent: false,
+    ambiguousWide: true,
+  });
+  // 改行を CRLF で数えるときは、改行1つにつき1文字増える
+  const crlfExtra = (s: { lines: number }) => (settings.current.crlf ? Math.max(0, s.lines - 1) : 0);
   const items = $derived([
-    { label: '文字数', value: stats.chars, primary: true },
-    { label: '改行を除く', value: stats.charsNoNewline },
-    { label: '空白・改行を除く', value: stats.charsNoSpace },
-    { label: '行数', value: stats.lines },
-    { label: '単語数', value: stats.words },
-    { label: 'バイト数 (UTF-8)', value: stats.bytes },
+    { label: '書記素数', value: stats.chars, sel: selectedStats?.chars, primary: true },
+    {
+      label: 'コードポイント数',
+      value: stats.codePoints + crlfExtra(stats),
+      sel: selectedStats && selectedStats.codePoints + crlfExtra(selectedStats),
+    },
+    {
+      label: 'UTF-16 のコード単位数',
+      value: stats.utf16Units + crlfExtra(stats),
+      sel: selectedStats && selectedStats.utf16Units + crlfExtra(selectedStats),
+    },
   ]);
 
   /** カーソル位置にある文字（書記素の番号）。カーソルが末尾なら直前の文字 */
@@ -78,35 +94,27 @@
 
 <svelte:document onselectionchange={onDocumentSelectionChange} />
 
-<div class="stats">
-  {#each items as item (item.label)}
-    <div class="stat" class:primary={item.primary}>
-      <div class="label">{item.label}</div>
-      <div class="value">{fmt(item.value)}</div>
+<!--
+  幅が広いとき（1720px 以上）は「入力欄 | 主要ツール | 文字情報」の3カラム（主要ツールのカードはその中で3列）。
+  それより狭いときは、ラッパー（count-tools / count-chars）を display: contents にして従来の並びに戻す。
+  並びは app.css の grid-template-areas で決めている。
+-->
+<div class="count-layout">
+  <div class="toolbar count-toolbar">
+    <span class="muted">
+      {#if selectedStats}
+        選択中: <strong>{fmt(selectedStats.chars)}</strong> 文字（各欄は 選択範囲 / 全体）
+      {/if}
+    </span>
+    <div class="count-actions">
+      <CopyButton text={text.current} small={false} primary />
+      <button onclick={clear}>クリア</button>
     </div>
-  {/each}
-</div>
+  </div>
 
-<div class="toolbar">
-  <span class="muted">
-    {#if selectedStats}
-      選択中: <strong>{fmt(selectedStats.chars)}</strong> 文字（空白・改行を除く {fmt(selectedStats.charsNoSpace)}）
-    {:else}
-      テキストの一部を選択すると、選択範囲の文字数も表示します
-    {/if}
-  </span>
-  <span class="spacer"></span>
-  <CopyButton text={text.current} small={false} primary />
-  <button onclick={clear}>クリア</button>
-</div>
-
-<div class="grid-2 count-editor">
-  <div class="field">
+  <div class="field count-input">
     <div class="field-head">
       <label for="count-input">テキスト</label>
-      <button class="small" onclick={insertSample} title="見えない文字や絵文字など、数え方で差が出やすい文字をカーソル位置に挿入します">
-        テスト用の文字を挿入
-      </button>
     </div>
     <textarea
       id="count-input"
@@ -120,8 +128,22 @@
       placeholder="ここにテキストを入力・貼り付け"
       spellcheck="false"
     ></textarea>
+    <button class="small count-sample" onclick={insertSample}>テスト用の文字を挿入</button>
   </div>
-  <RenderView {gs} {caretIndex} onpick={pick} />
-</div>
 
-<Details text={text.current} />
+  <div class="count-tools">
+    <div class="stats">
+      {#each items as item (item.label)}
+        <div class="stat" class:primary={item.primary}>
+          <div class="label">{item.label}</div>
+          <div class="value"><Num value={item.value} sel={item.sel ?? null} /></div>
+        </div>
+      {/each}
+    </div>
+    <Details text={text.current} selected={selected || null} {stats} bind:settings={settings.current} />
+  </div>
+
+  <div class="count-chars">
+    <RenderView {gs} {caretIndex} onpick={pick} />
+  </div>
+</div>

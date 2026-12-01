@@ -1,5 +1,8 @@
 // 1文字（書記素）単位の判定まわり
 
+import scriptNames from './unicode/data/scriptNames.json';
+import { SCRIPT_LABELS } from './unicode/ucd';
+
 const graphemeSegmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 
 export interface Grapheme {
@@ -72,7 +75,7 @@ const RE_HAN = /^\p{Script=Han}$/u;
 const RE_HIRA = /^\p{Script=Hiragana}$/u;
 const RE_KATA = /^\p{Script=Katakana}$/u;
 const RE_DIGIT = /^\p{Nd}$/u;
-const RE_LATIN = /^\p{Script=Latin}$/u;
+const RE_LATIN = /^[A-Za-zＡ-Ｚａ-ｚ]$/u;
 const RE_PUNCT = /^[\p{P}\p{S}]$/u;
 
 /** prev は直前の文字種（長音符「ー」をひらがな・カタカナのどちらに数えるかに使う） */
@@ -91,36 +94,85 @@ export function charKind(g: string, prev?: CharKind): CharKind {
   return 'other';
 }
 
+// ---------- 「その他」をさらに分ける ----------
+
+export interface KindDetail {
+  /** 集計用のキー（基本の文字種はそのまま、細かく分けたものは "gc:Cf" や "script:Hangul" など） */
+  key: string;
+  label: string;
+}
+
+// 文字でない「その他」は一般カテゴリで分ける
+const GC_GROUPS: [RegExp, string, string][] = [
+  [/^\p{Cc}$/u, 'gc:Cc', '制御文字'],
+  [/^\p{Cf}$/u, 'gc:Cf', '書式制御文字'],
+  [/^\p{Co}$/u, 'gc:Co', '私用領域の文字'],
+  [/^\p{Cs}$/u, 'gc:Cs', '壊れたサロゲート'],
+  [/^\p{Cn}$/u, 'gc:Cn', '未割り当ての文字'],
+  [/^\p{M}$/u, 'gc:M', '単独の結合文字'],
+];
+
+// 用字（Script）の判定。データの一覧のうち、この環境の正規表現が知っているものだけ使う
+let scriptRegexes: [string, RegExp][] | null = null;
+const scriptCache = new Map<number, string | null>();
+
+function scriptOf(cp: number): string | null {
+  const cached = scriptCache.get(cp);
+  if (cached !== undefined) return cached;
+  scriptRegexes ??= (scriptNames as string[]).flatMap((name): [string, RegExp][] => {
+    if (name === 'Common' || name === 'Inherited') return [];
+    try {
+      return [[name, new RegExp(`^\\p{Script=${name}}$`, 'u')]];
+    } catch {
+      return [];
+    }
+  });
+  const ch = String.fromCodePoint(cp);
+  const found = scriptRegexes.find(([, re]) => re.test(ch))?.[0] ?? null;
+  scriptCache.set(cp, found);
+  return found;
+}
+
+/** 文字種を、「その他」も一般カテゴリや用字で分けた形で返す */
+export function kindDetail(g: string, kind: CharKind): KindDetail {
+  if (kind !== 'other') return { key: kind, label: KIND_LABELS[kind] };
+  const cp = g.codePointAt(0)!;
+  const ch = String.fromCodePoint(cp);
+  for (const [re, key, label] of GC_GROUPS) if (re.test(ch)) return { key, label };
+  // 10進数字以外の数字（①、Ⅻ、½ など）は、用字より先にまとめる
+  if (/^\p{N}$/u.test(ch)) return { key: 'gc:N', label: '丸数字・ローマ数字など' };
+  const script = scriptOf(cp);
+  if (script === 'Latin') return { key: 'script:Latin', label: 'ラテン文字（英字以外）' };
+  if (script) return { key: `script:${script}`, label: SCRIPT_LABELS[script] ?? script.replace(/_/g, ' ') };
+  // 用字が「共通」の文字（数学用の装飾英字 𝓗 など）
+  if (/^\p{L}$/u.test(ch)) return { key: 'gc:L', label: '数学用・装飾用の文字' };
+  return { key: 'other', label: KIND_LABELS.other };
+}
+
 // ---------- 半角・全角 ----------
 
-// Latin-1 のうち、日本語環境では全角として扱われる記号（JIS X 0208 にあるもの）
-const WIDE_LATIN1 = new Set([0xa7, 0xa8, 0xb0, 0xb1, 0xb4, 0xb6, 0xd7, 0xf7]);
 const RE_ZERO_WIDTH = /^[\p{Mn}\p{Me}\p{Cf}]$/u;
 
 /**
- * 日本語の「半角・全角」の感覚に合わせた幅。
- * ASCII・半角カナ・欧文の文字は半角、ギリシャ文字・キリル文字・JIS の記号・CJK などは全角。
+ * 日本語の「半角」: Shift_JIS で1バイトになる文字（ASCII・半角カナ、¥ と ‾ も含む）。
+ * 「全角○字以内」や Excel の LENB など、日本語の慣習はこの区別が元になっている。
  */
 export function isHalfWidthCodePoint(cp: number): boolean {
-  if (cp < 0x7f) return true;
-  if (cp >= 0xff61 && cp <= 0xff9f) return true; // 半角カナ
-  if (cp >= 0xffe8 && cp <= 0xffee) return true; // 半角形の記号
-  if (cp >= 0x2000 && cp <= 0x200a) return true; // 各種スペース
-  if (cp < 0x1100) {
-    if (cp >= 0x0391 && cp <= 0x0451) return false; // ギリシャ文字・キリル文字
-    return !WIDE_LATIN1.has(cp);
-  }
-  return false;
+  return (cp >= 0x20 && cp < 0x7f) || (cp >= 0xff61 && cp <= 0xff9f) || cp === 0xa5 || cp === 0x203e;
 }
 
-/** 書記素の幅（半角=1, 全角=2, 改行やゼロ幅文字=0） */
+/** 幅が0の文字（結合文字・書式制御文字・タブ以外の制御文字） */
+export function isZeroWidth(cp: number): boolean {
+  return RE_ZERO_WIDTH.test(String.fromCodePoint(cp)) || (cp < 0x20 && cp !== 0x09) || (cp >= 0x7f && cp < 0xa0);
+}
+
+/** 書記素の幅（半角=1, 全角=2, 改行やゼロ幅文字=0）。タブは半角として数える */
 export function graphemeWidth(g: string): 0 | 1 | 2 {
   if (isNewline(g)) return 0;
   if (isEmoji(g)) return 2;
   const cp = g.codePointAt(0)!;
-  if (RE_ZERO_WIDTH.test(String.fromCodePoint(cp)) || (cp < 0x20 && cp !== 0x09) || (cp >= 0x7f && cp < 0xa0)) {
-    return 0;
-  }
+  if (cp === 0x09) return 1;
+  if (isZeroWidth(cp)) return 0;
   return isHalfWidthCodePoint(cp) ? 1 : 2;
 }
 

@@ -1,6 +1,5 @@
-import { charKind, eachGrapheme, flaggedCodePoints, graphemeWidth, type CharKind } from './chars';
+import { KIND_LABELS, charKind, eachGrapheme, flaggedCodePoints, kindDetail, type CharKind } from './chars';
 import { kanjiClass, type KanjiClass } from './kanji';
-import { countSjis, type SjisCount } from './sjis';
 
 const graphemeSegmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 const wordSegmenter = new Intl.Segmenter('ja', { granularity: 'word' });
@@ -20,23 +19,40 @@ export function countWords(text: string): number {
 }
 
 export interface TextStats {
+  /** 書記素数（見た目の1文字を1と数える） */
   chars: number;
+  codePoints: number;
+  /** JavaScript の String.prototype.length（UTF-16 のコード単位数） */
+  utf16Units: number;
   charsNoNewline: number;
   charsNoSpace: number;
+  /** 記号・句読点・空白・改行を除いた文字数 */
+  charsNoSpacePunct: number;
   lines: number;
+  /** 単語数（日本語も単語に区切る） */
   words: number;
-  bytes: number;
+  /** 空白で区切った単語数 */
+  spaceWords: number;
+  utf8Bytes: number;
+  utf16Bytes: number;
 }
 
 export function measure(raw: string): TextStats {
   const text = normalizeNewlines(raw);
+  let codePoints = 0;
+  for (const _ of text) codePoints++;
   return {
     chars: countGraphemes(text),
+    codePoints,
+    utf16Units: text.length,
     charsNoNewline: countGraphemes(text.replace(/\n/g, '')),
     charsNoSpace: countGraphemes(text.replace(/\s/g, '')), // \s は全角スペースも含む
+    charsNoSpacePunct: countGraphemes(text.replace(/[\s\p{P}\p{S}]/gu, '')),
     lines: text === '' ? 0 : text.split('\n').length,
     words: countWords(text),
-    bytes: encoder.encode(text).length,
+    spaceWords: text.split(/\s+/).filter(Boolean).length,
+    utf8Bytes: encoder.encode(text).length,
+    utf16Bytes: text.length * 2,
   };
 }
 
@@ -44,55 +60,18 @@ export function normalizeNewlines(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 
-// ---------- 数え方のバリエーション ----------
-
-export interface CountVariants {
-  graphemes: number;
-  codePoints: number;
-  /** JavaScript の String.prototype.length（UTF-16 のコード単位数） */
-  utf16Units: number;
-  /** 半角=1・全角=2（改行は数えない） */
-  halfFull: number;
-  /** 半角=3・全角=5 を全角1文字の単位にしたもの（改行は数えない） */
-  ratio35: number;
-  halfChars: number;
-  fullChars: number;
-  utf8Bytes: number;
-  utf16Bytes: number;
-  sjis: SjisCount | null;
-}
-
-export function countVariants(raw: string): CountVariants {
-  const text = normalizeNewlines(raw);
-  let graphemes = 0;
-  let half = 0;
-  let full = 0;
-  for (const g of eachGrapheme(text)) {
-    graphemes++;
-    const w = graphemeWidth(g);
-    if (w === 1) half++;
-    else if (w === 2) full++;
-  }
-  let codePoints = 0;
-  for (const _ of text) codePoints++;
-  return {
-    graphemes,
-    codePoints,
-    utf16Units: text.length,
-    halfFull: half + full * 2,
-    ratio35: (half * 3 + full * 5) / 5,
-    halfChars: half,
-    fullChars: full,
-    utf8Bytes: encoder.encode(text).length,
-    utf16Bytes: text.length * 2,
-    sjis: countSjis(text),
-  };
-}
-
 // ---------- 文字種の内訳 ----------
+
+export interface BreakdownRow {
+  key: string;
+  label: string;
+  n: number;
+}
 
 export interface Breakdown {
   kinds: Record<CharKind, number>;
+  /** 表示用の内訳（改行を除き、含まれる文字種だけ）。「その他」は一般カテゴリや用字で分けてある */
+  rows: BreakdownRow[];
   kanji: Record<KanjiClass, number>;
   /** 見えない・紛らわしい文字（コードポイント → 個数） */
   flagged: Map<number, number>;
@@ -105,18 +84,29 @@ export function breakdown(raw: string): Breakdown {
   };
   const kanji: Record<KanjiClass, number> = { g1: 0, g2: 0, g3: 0, g4: 0, g5: 0, g6: 0, sec: 0, jin: 0, out: 0 };
   const flagged = new Map<number, number>();
+  const detailed = new Map<string, BreakdownRow>();
   let prev: CharKind | undefined;
   for (const g of eachGrapheme(text)) {
     const kind = charKind(g, prev);
     kinds[kind]++;
     prev = kind;
+    if (kind !== 'newline') {
+      const d = kindDetail(g, kind);
+      const row = detailed.get(d.key);
+      if (row) row.n++;
+      else detailed.set(d.key, { ...d, n: 1 });
+    }
     if (kind === 'kanji') {
       const c = kanjiClass(g);
       if (c) kanji[c]++;
     }
     for (const cp of flaggedCodePoints(g)) flagged.set(cp, (flagged.get(cp) ?? 0) + 1);
   }
-  return { kinds, kanji, flagged };
+  // 並び順: 基本の文字種（決まった順）→ 細かく分けたもの（多い順）→ 分けきれなかった「その他」
+  const order = Object.keys(KIND_LABELS);
+  const rank = (r: BreakdownRow) => (r.key === 'other' ? order.length + 1 : order.includes(r.key) ? order.indexOf(r.key) : order.length);
+  const rows = [...detailed.values()].sort((a, b) => rank(a) - rank(b) || b.n - a.n);
+  return { kinds, rows, kanji, flagged };
 }
 
 // ---------- 文・段落 ----------

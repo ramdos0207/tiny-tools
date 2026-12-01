@@ -433,7 +433,6 @@ label.check {
   text-autospace: no-autospace;
   text-wrap: wrap;
 }
-.render-view .placeholder,
 .render-view .truncated {
   color: var(--muted);
   white-space: normal;
@@ -513,13 +512,13 @@ label.check {
   font-variant-numeric: tabular-nums;
 }
 
+/* 文字の情報。中身の量で高さが変わると下が動くので、高さは固定して中でスクロールする */
 .char-info {
-  grid-column: 1 / -1;
   display: flex;
   gap: 16px;
   align-items: flex-start;
-  min-height: 112px;
-  padding: 12px 16px;
+  height: 340px;
+  padding: 12px 0 12px 16px;
   background: var(--surface);
   border-radius: var(--radius);
   font-size: 13px;
@@ -545,37 +544,267 @@ label.check {
   font-weight: 600;
   color: var(--del-text);
 }
-.char-info dl {
+.char-info-body {
   flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  padding-right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.char-info-body > p {
+  margin: 0;
+}
+.char-info .small {
+  font-size: 12px;
+}
+.info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 4px 24px;
   margin: 0;
 }
-.char-info dl > div {
+.info-grid > div {
   display: flex;
   gap: 12px;
   min-width: 0;
 }
-.char-info dt {
+.info-grid dt {
   flex: none;
-  width: 5.5em;
+  width: 6.5em;
   color: var(--muted);
 }
-.char-info dd {
+.info-grid dd {
   margin: 0;
+  min-width: 0;
 }
-.char-info .cp + .cp::before {
-  content: " ＋ ";
+.char-info .cp-card,
+.char-info .ivs {
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: var(--radius);
+}
+.char-info h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.char-info .cp-char {
+  font-size: 16px;
+}
+.char-info .cp-name {
+  letter-spacing: 0.02em;
+}
+.char-info .ivs p {
+  margin: 0 0 6px;
+}
+.ivs-table {
+  border-collapse: collapse;
+}
+.ivs-table th,
+.ivs-table td {
+  padding: 2px 12px 2px 6px;
+  text-align: left;
+  vertical-align: middle;
+}
+.ivs-table th {
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ivs-table .ivs-glyph {
+  font-size: 22px;
+  line-height: 1.3;
+}
+.ivs-table tr.current {
+  background: var(--accent-soft);
+}
+.ivs-table tr.current th {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ivs-entry + .ivs-entry::before {
+  content: "・";
   color: var(--muted);
 }
 
-/* 詳細パネル */
+/* 詳細パネル: 列ごとにカードを縦に積む。列の数は置かれた場所の幅で決める */
 .count-panels {
+  container-type: inline-size;
+}
+.panel-cols {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  margin-top: 24px;
+}
+.panel-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+@container (min-width: 560px) {
+  .panel-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  /* 2列のときは3列目（幅・原稿用紙）を下の段に横並びにする */
+  .panel-col:nth-child(3) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+}
+@container (min-width: 840px) {
+  .panel-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .panel-col:nth-child(3) {
+    grid-column: auto;
+    display: flex;
+  }
+}
+
+/* ---------- 文字数カウントの全体レイアウト ---------- */
+.count-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "stats stats"
+    "toolbar toolbar"
+    "input render"
+    "info info"
+    "panels panels";
+  gap: 16px;
+}
+/* 横幅の広いツールは 2160px までは画面いっぱいに使う（端の余白は .container の padding だけ） */
+.container.wide {
+  max-width: 2160px;
+}
+
+/* 一番上のカウントは最も重要なので、3×2 で大きく見せる */
+.count-layout .stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.count-layout .stat {
+  padding: 14px 20px;
+}
+.count-layout .stat .label {
+  font-size: 14px;
+}
+.count-layout .stat .value {
+  font-size: 40px;
+  line-height: 1.2;
+}
+
+/* 狭い画面では中身をそのままグリッドに並べる */
+.count-tools,
+.count-chars {
+  display: contents;
+}
+.count-layout .stats {
+  grid-area: stats;
+  margin: 0;
+}
+.count-toolbar {
+  grid-area: toolbar;
+  margin: 0;
+}
+/* コピー・クリアは折り返しても常に同じ行にまとめて右端に置く */
+.count-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 20px;
+  margin-left: auto;
+}
+.count-input {
+  grid-area: input;
+}
+.render-field {
+  grid-area: render;
+}
+.char-info {
+  grid-area: info;
+}
+.count-panels {
+  grid-area: panels;
+  margin-top: 8px;
+}
+/* 入力欄のすぐ下に左寄せで置く（広い画面では入力欄の列だけがこの分低くなる） */
+.count-sample {
+  align-self: flex-start;
+}
+@media (max-width: 760px) {
+  .count-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "stats" "toolbar" "input" "render" "info" "panels";
+  }
+  .count-layout .stat {
+    padding: 10px 12px;
+  }
+  .count-layout .stat .label {
+    font-size: 12px;
+  }
+  .count-layout .stat .value {
+    font-size: 26px;
+  }
+}
+/* 広い画面: 入力欄 | 主要ツール | 文字情報。画面の高さに収め、列ごとにスクロールする。
+   主要ツールのカードは3列のまま並べたいので、詳細パネルが 840px 以上になる幅（約 1720px）から切り替える */
+@media (min-width: 1720px) {
+  .container.wide {
+    padding-bottom: 24px;
+  }
+  .count-layout {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "toolbar tools chars"
+      "input tools chars";
+    /* ヘッダー (52px) とページの見出し・説明（約 115px）、下の余白 (24px) を引いて、ちょうど画面に収める */
+    height: calc(100dvh - 192px);
+    min-height: 600px;
+  }
+  .count-toolbar {
+    margin-top: 0;
+  }
+  .count-tools,
+  .count-chars {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+  }
+  .count-tools {
+    grid-area: tools;
+    overflow-y: auto;
+  }
+  .count-chars {
+    grid-area: chars;
+  }
+  .count-panels {
+    margin-top: 0;
+  }
+  .count-input textarea {
+    flex: 1;
+    min-height: 0;
+    resize: none;
+  }
+  .render-field {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .char-info {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
 }
 .panel {
   display: flex;
@@ -608,6 +837,7 @@ label.check {
   background: var(--bg);
 }
 .panel .segmented label {
+  white-space: nowrap;
   padding: 3px 12px;
   font-size: 14px;
   cursor: pointer;
@@ -650,6 +880,32 @@ dl.rows dd {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* 文字数カウント: 選択中は「選択範囲 / 全体」と並べ、全体のほうを控えめにする */
+.num-sel {
+  color: var(--accent);
+}
+.num-of {
+  font-size: 0.6em;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* 幅カード: 合計の下に「最も長い行」を小さく出す */
+dl.widths dd {
+  white-space: nowrap;
+}
+dl.widths .unit {
+  margin-left: 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+dl.widths dd.max {
+  grid-column: 1 / -1;
+  margin-top: -6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
 
 .meter {
   display: flex;
@@ -668,6 +924,7 @@ dl.rows dd {
   font-weight: 600;
 }
 .meter-value {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   font-size: 13px;
@@ -681,10 +938,15 @@ dl.rows dd {
   color: var(--muted);
 }
 .meter-foot .rest {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.meter.over .meter-value strong,
-.meter.over .rest {
+.meter-value strong.num-sel {
+  color: var(--accent);
+}
+.meter-value .over,
+.meter-value strong.over,
+.meter-foot .rest.over {
   color: var(--del-text);
   font-weight: 600;
 }
@@ -699,39 +961,43 @@ dl.rows dd {
   border-radius: 4px;
   background: var(--accent);
 }
-.meter.over .bar .fill {
+.meter .bar .fill.over {
   background: var(--del-text);
 }
 
-table.kinds {
-  width: 100%;
-  border-collapse: collapse;
+/* 文字種の内訳: 1行目に名前・件数・割合、その下に棒（カードが狭くても崩れないように2段にする） */
+ul.kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 14px;
 }
-table.kinds th {
-  text-align: left;
-  font-weight: 400;
-  padding: 3px 0;
-  white-space: nowrap;
+ul.kinds li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.4em;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 3px;
 }
-table.kinds td {
-  padding: 3px 0 3px 12px;
-}
-table.kinds .n,
-table.kinds .pct {
+ul.kinds .n,
+ul.kinds .pct {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-table.kinds .n {
+ul.kinds .n {
   font-weight: 600;
 }
-table.kinds .pct {
+ul.kinds .pct {
   color: var(--muted);
   font-size: 12px;
 }
-table.kinds .bar-cell {
-  width: 45%;
+ul.kinds .bar {
+  grid-column: 1 / -1;
+  height: 4px;
 }
 
 ul.flagged {
@@ -747,6 +1013,12 @@ ul.flagged li {
   display: flex;
   align-items: baseline;
   gap: 8px;
+}
+ul.flagged .badge,
+ul.flagged .mono,
+ul.flagged .n {
+  flex: none;
+  white-space: nowrap;
 }
 ul.flagged .mono {
   color: var(--muted);

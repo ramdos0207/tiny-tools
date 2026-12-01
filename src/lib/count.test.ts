@@ -1,28 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { flaggedCodePoints, graphemeWidth } from './chars';
-import { breakdown, countVariants, proseStats, splitSentences } from './count';
+import { breakdown, measure, proseStats, splitSentences } from './count';
+import { columnWidth, summarizeLines, zenkakuWidth } from './width';
 import { simulateGenkou } from './genkou';
 import { kanjiClass } from './kanji';
-import { countSjis, encodeSjis } from './sjis';
-import { countX, findUrls } from './twitter';
+import { countEucJp, countIso2022Jp, countSjis, encodeSjis } from './japaneseEncodings';
+import { countX } from './twitter';
+import { loadIvd } from './unicode/ivd';
+import { loadUcd, parseDecomposition } from './unicode/ucd';
 
-describe('countVariants', () => {
-  it('counts graphemes, code points, UTF-16 units and widths', () => {
-    const v = countVariants('aあ👨‍👩‍👧\n');
-    expect(v.graphemes).toBe(4);
-    expect(v.codePoints).toBe(8);
-    expect(v.utf16Units).toBe(11);
-    expect(v.halfFull).toBe(1 + 2 + 2); // 改行は数えない
-    expect(v.ratio35).toBeCloseTo((3 + 5 + 5) / 5);
-    expect(v.utf8Bytes).toBe(1 + 3 + 18 + 1);
-    expect(v.utf16Bytes).toBe(22);
+describe('measure', () => {
+  it('counts graphemes, code points, UTF-16 units and words', () => {
+    const v = measure('aあ👨‍👩‍👧\n');
+    expect(v).toMatchObject({ chars: 4, codePoints: 8, utf16Units: 11, utf8Bytes: 1 + 3 + 18 + 1, utf16Bytes: 22 });
+    expect(measure('Hello, world!  こんにちは。').spaceWords).toBe(3);
+    expect(measure('「はい」、そう。 ok').charsNoSpacePunct).toBe(6);
   });
 
-  it('treats halfwidth katakana as half and Greek as full', () => {
+  it('treats Shift_JIS single-byte chars as half width', () => {
+    expect(graphemeWidth('a')).toBe(1);
     expect(graphemeWidth('ｱ')).toBe(1);
+    expect(graphemeWidth('é')).toBe(2);
     expect(graphemeWidth('α')).toBe(2);
-    expect(graphemeWidth('é')).toBe(1);
-    expect(graphemeWidth('​')).toBe(0);
+    expect(graphemeWidth('\u200b')).toBe(0);
+  });
+});
+
+describe('width', () => {
+  const eaw = (cp: number) => (cp === 0x3042 ? 'W' : cp === 0x25cb ? 'A' : 'Na');
+
+  it('sums zenkaku width per line and finds the longest line', () => {
+    expect(summarizeLines('あいう\nabcd\nあいうえ', zenkakuWidth)).toEqual({ total: 3 + 2 + 4, max: 4, maxLine: 3 });
+    expect(summarizeLines('', zenkakuWidth)).toEqual({ total: 0, max: 0, maxLine: 0 });
+  });
+
+  it('counts monospace columns with ambiguous width and tabs', () => {
+    expect(columnWidth('あa○', eaw, true)).toBe(5);
+    expect(columnWidth('あa○', eaw, false)).toBe(4);
+    expect(columnWidth('ab\tc', eaw, false)).toBe(9);
+    expect(columnWidth('👨‍👩‍👧e\u0301', eaw, false)).toBe(3);
   });
 });
 
@@ -38,25 +54,57 @@ describe('Shift_JIS', () => {
   it('counts bytes and unencodable chars', () => {
     expect(countSjis('aあ😀')).toEqual({ bytes: 1 + 2 + 1, unencodable: 1 });
   });
+
+  it('counts EUC-JP like the WHATWG encoder', () => {
+    expect(countEucJp('aあb')!.bytes).toBe(4);
+    expect(countEucJp('漢字とkana\nテスト。')!.bytes).toBe(19);
+    expect(countEucJp('ｱ¥')!.bytes).toBe(2 + 1);
+    expect(countEucJp('①髙😀')).toEqual({ bytes: 2 + 2 + 1, unencodable: 1 });
+    expect(countEucJp('\uE000')!.unencodable).toBe(1); // 外字は変換できない
+  });
+
+  it('counts ISO-2022-JP with escape sequences', () => {
+    expect(countIso2022Jp('Hello')!.bytes).toBe(5);
+    expect(countIso2022Jp('あ')!.bytes).toBe(3 + 2 + 3);
+    expect(countIso2022Jp('aあb')!.bytes).toBe(1 + 3 + 2 + 3 + 1);
+    expect(countIso2022Jp('あ\nい')!.bytes).toBe(17);
+    expect(countIso2022Jp('漢字とkana\nテスト。')!.bytes).toBe(31);
+    expect(countIso2022Jp('ｱｲ')!.bytes).toBe(3 + 4 + 3); // 半角カナは全角になる
+    expect(countIso2022Jp('¥a\\')!.bytes).toBe(3 + 1 + 1 + 3 + 1); // JIS-Roman のまま a、\\ で ASCII に戻る
+    expect(countIso2022Jp('あ😀')).toEqual({ bytes: 3 + 2 + 3 + 1, unencodable: 1 });
+  });
 });
 
-describe('countX', () => {
-  it('weights CJK as 2 and ASCII as 1', () => {
+describe('countX (twitter-text)', () => {
+  it('weights CJK as 2, ASCII as 1, emoji as 2 and URLs as 23', () => {
     expect(countX('あいう').weighted).toBe(6);
     expect(countX('abc').weighted).toBe(3);
-    expect(countX('“quote”').weighted).toBe(7);
-  });
-
-  it('counts each emoji as 2 regardless of length', () => {
     expect(countX('👨‍👩‍👧').weighted).toBe(2);
-    expect(countX('🇯🇵👍🏽').weighted).toBe(4);
+    expect(countX('見て https://example.com/very/long/path?query=1 です')).toEqual({ weighted: 4 + 1 + 23 + 1 + 4, urls: 1 });
+  });
+});
+
+describe('Unicode data', () => {
+  it('looks up names and properties', async () => {
+    const ucd = await loadUcd();
+    expect([ucd.eaw(0x3042), ucd.eaw(0x41), ucd.eaw(0x25cb), ucd.eaw(0xff21), ucd.eaw(0xff71)]).toEqual(['W', 'Na', 'A', 'F', 'H']);
+    expect(ucd.lookup(0x3042)).toMatchObject({ name: 'HIRAGANA LETTER A', gc: 'Lo', script: 'Hiragana', block: 'Hiragana', age: '1.1', eaw: 'W' });
+    expect(ucd.lookup(0x4e00).name).toBe('CJK UNIFIED IDEOGRAPH-4E00');
+    expect(ucd.lookup(0xd55c).name).toBe('HANGUL SYLLABLE HAN');
+    expect(ucd.lookup(0x0000)).toMatchObject({ name: 'NULL', label: '<control>', gc: 'Cc' });
+    expect(ucd.lookup(0x0041)).toMatchObject({ lower: 0x61, upper: null });
+    expect(ucd.lookup(0xe000)).toMatchObject({ name: null, label: '<Private Use>', gc: 'Co' });
+    expect(ucd.lookup(0xfffe)).toMatchObject({ label: '<noncharacter>', gc: 'Cn' });
+    expect(parseDecomposition(ucd.lookup(0xfa19).decomposition!)).toEqual({ kind: '正準分解', cps: [0x795e] });
+    expect(parseDecomposition(ucd.lookup(0xff21).decomposition!)).toEqual({ kind: '互換分解（全角形）', cps: [0x41] });
   });
 
-  it('counts URLs as 23', () => {
-    expect(countX('見て https://example.com/very/long/path?query=1 です').weighted).toBe(4 + 1 + 23 + 1 + 4);
-    expect(countX('example.com').weighted).toBe(23);
-    expect(findUrls('(https://ja.wikipedia.org/wiki/A_(B))。')).toEqual([{ start: 1, end: 36 }]);
-    expect(findUrls('mail@example.com')).toEqual([]);
+  it('looks up IVD collections', async () => {
+    const ivd = await loadIvd();
+    const v = ivd.variants(0x845b);
+    expect(v[0]).toEqual({ vs: 0xe0100, entries: [{ collection: 'Adobe-Japan1', id: 'CID+1481' }] });
+    expect(v.find((x) => x.vs === 0xe0102)!.entries.map((e) => e.id)).toEqual(['JA1975', 'MJ022335']);
+    expect(ivd.variants(0x3042)).toEqual([]);
   });
 });
 
@@ -108,6 +156,22 @@ describe('breakdown / flagged', () => {
     const b = breakdown('ひらカナ漢字ABC123、 　😀​\n');
     expect(b.kinds).toMatchObject({ hiragana: 2, katakana: 2, kanji: 2, latin: 3, digit: 3, punct: 1, space: 2, emoji: 1, newline: 1 });
     expect([...b.flagged]).toEqual([[0x200b, 1]]);
+  });
+
+  it('splits "other" by general category and script, listing only present kinds', () => {
+    const b = breakdown('あ한국어Ωяé\u200b\uE000\u0301x①𝓗');
+    expect(b.rows.map((r) => [r.label, r.n])).toEqual([
+      ['ひらがな', 1],
+      ['英字', 1],
+      ['ハングル', 3],
+      ['ギリシャ文字', 1],
+      ['キリル文字', 1],
+      ['ラテン文字（英字以外）', 1],
+      ['書式制御文字', 1],
+      ['私用領域の文字', 1],
+      ['丸数字・ローマ数字など', 1],
+      ['数学用・装飾用の文字', 1],
+    ]);
   });
 
   it('does not flag ZWJ in emoji or variation selectors after a base char', () => {

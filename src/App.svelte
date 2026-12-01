@@ -27,11 +27,10 @@
   </nav>
 </header>
 
-<main class="container">
+<main class="container" class:wide={current?.wide}>
   {#if current}
     {@const ToolComponent = current.component}
     <h1>{current.name}</h1>
-    <p class="lead">{current.description}</p>
     <ToolComponent />
   {:else}
     <Home />

@@ -69,7 +69,7 @@
   {#if !result.ok}
     <div class="empty-state">差分が大きすぎるため表示できません。</div>
   {:else if !a && !b}
-    <div class="empty-state">2つのテキストを入力すると、ここに差分が表示されます。</div>
+    <!-- 未入力 -->
   {:else if !result.added && !result.removed}
     <div class="empty-state">差分はありません。</div>
   {:else if opts.current.view === 'split'}

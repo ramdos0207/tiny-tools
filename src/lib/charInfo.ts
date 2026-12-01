@@ -1,6 +1,6 @@
-import { KIND_LABELS, charKind, graphemeWidth, hex, isEmoji, isNewline, specialChar, type Grapheme } from './chars';
+import { charKind, kindDetail, graphemeWidth, hex, isNewline, specialChar, type Grapheme } from './chars';
 import { kanjiClass, kanjiClassLabel } from './kanji';
-import { encodeSjis, sjisAvailable } from './sjis';
+import { encodeSjis, sjisAvailable } from './japaneseEncodings';
 
 const encoder = new TextEncoder();
 
@@ -23,6 +23,16 @@ export interface CharDetail {
   sjis: string | null | undefined;
   width: string;
   occurrences: number;
+  /** HTML の数値文字参照 */
+  html: string;
+  /** JavaScript の文字列リテラルでのエスケープ */
+  js: string;
+  /** URL エンコード（不正なサロゲートなどで失敗したら null） */
+  url: string | null;
+  /** 正規化すると変わる場合だけ、その結果 */
+  normalized: { form: string; text: string; hex: string }[];
+  /** 「親字＋異体字セレクタ」の形なら、その2つ */
+  variation: { base: number; selector: number } | null;
 }
 
 const byteHex = (n: number) => n.toString(16).toUpperCase().padStart(2, '0');
@@ -66,11 +76,22 @@ export function describeChar(gs: Grapheme[], i: number): CharDetail {
   for (let k = 0; k < g.length; k++) units.push(g.charCodeAt(k).toString(16).toUpperCase().padStart(4, '0'));
 
   const w = graphemeWidth(g);
+  let url: string | null;
+  try {
+    url = encodeURIComponent(g);
+  } catch {
+    url = null;
+  }
+  const normalized = (['NFC', 'NFD', 'NFKC', 'NFKD'] as const)
+    .map((form) => ({ form, text: g.normalize(form) }))
+    .filter((n) => n.text !== g)
+    .map((n) => ({ ...n, hex: [...n.text].map((c) => hex(c.codePointAt(0)!)).join(' ') }));
+  const isVs = (cp: number) => (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
   return {
     text: g,
     line,
     col: i - lineStart + 1,
-    kind: isEmoji(g) ? KIND_LABELS.emoji : KIND_LABELS[charKind(g, prev)],
+    kind: kindDetail(g, charKind(g, prev)).label,
     kanji: cls ? kanjiClassLabel(cls) : null,
     codePoints: cps.map((cp) => ({ cp, hex: hex(cp), name: specialChar(cp)?.name ?? null })),
     utf8: [...encoder.encode(g)].map(byteHex).join(' '),
@@ -78,5 +99,12 @@ export function describeChar(gs: Grapheme[], i: number): CharDetail {
     sjis,
     width: w === 0 ? '幅なし' : w === 1 ? '半角' : '全角',
     occurrences,
+    html: cps.map((cp) => `&#x${cp.toString(16).toUpperCase()};`).join(''),
+    js: cps
+      .map((cp) => (cp > 0xffff ? `\\u{${cp.toString(16).toUpperCase()}}` : `\\u${cp.toString(16).toUpperCase().padStart(4, '0')}`))
+      .join(''),
+    url,
+    normalized,
+    variation: cps.length === 2 && isVs(cps[1]) ? { base: cps[0], selector: cps[1] } : null,
   };
 }

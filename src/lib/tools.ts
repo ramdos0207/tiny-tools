@@ -8,6 +8,8 @@ export interface Tool {
   name: string;
   description: string;
   component: Component;
+  /** 広い画面で 1200px より広く使う */
+  wide?: boolean;
 }
 
 /** ツールを追加するときはここに1件足すだけで、ナビとトップページに載る */
@@ -15,8 +17,9 @@ export const tools: Tool[] = [
   {
     id: 'count',
     name: '文字数カウント',
-    description: '文字数をいろいろな数え方で数えます。X の文字数や原稿用紙の枚数、見えない文字や漢字の区分も確認できます。',
+    description: '文字数をいろいろな数え方で数えます。各文字の情報についても確認できます。',
     component: CharCount,
+    wide: true,
   },
   {
     id: 'compare',
