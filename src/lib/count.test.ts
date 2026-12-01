@@ -15,6 +15,8 @@ describe('measure', () => {
     expect(v).toMatchObject({ chars: 4, codePoints: 8, utf16Units: 11, utf8Bytes: 1 + 3 + 18 + 1, utf16Bytes: 22 });
     expect(measure('Hello, world!  こんにちは。').spaceWords).toBe(3);
     expect(measure('「はい」、そう。 ok').charsNoSpacePunct).toBe(6);
+    expect(measure('😀❤️👨‍👩‍👧‍👦1️⃣、※').charsNoSpacePunct).toBe(4);
+    expect(measure('あ👨‍👩‍👧‍👦').charsNoSpacePunct).toBe(2);
   });
 
   it('treats Shift_JIS single-byte chars as half width', () => {

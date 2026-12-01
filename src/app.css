@@ -155,21 +155,7 @@ a {
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 28px 24px 48px;
-}
-.site-footer {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 24px 28px;
-  font-size: 13px;
-}
-.site-footer a {
-  color: var(--muted);
-  text-decoration: none;
-}
-.site-footer a:hover {
-  color: var(--accent);
-  text-decoration: underline;
+  padding: 28px 24px 64px;
 }
 h1 {
   font-size: 24px;
@@ -392,6 +378,18 @@ input[type="number"] {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
+}
+.home-footer {
+  margin: 32px 0 0;
+  font-size: 13px;
+}
+.home-footer a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.home-footer a:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 /* ---------- 文字数カウント ---------- */
@@ -718,8 +716,7 @@ label.check {
   gap: 16px;
 }
 /* 横幅の広いツールは 3840px までは画面いっぱいに使う（端の余白は .container の padding だけ） */
-.container.wide,
-.site-footer.wide {
+.container.wide {
   max-width: 3840px;
 }
 
@@ -852,6 +849,14 @@ label.check {
 @media (min-width: 1720px) {
   .container.wide {
     padding-bottom: 24px;
+  }
+  .container.wide > h1 {
+    position: sticky;
+    top: 80px;
+    z-index: 1;
+    width: fit-content;
+    max-width: calc((100% - 32px) * 0.8 / 3.8);
+    background: var(--bg);
   }
   .count-layout {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr) minmax(0, 1fr);

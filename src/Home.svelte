@@ -13,3 +13,7 @@
     </a>
   {/each}
 </div>
+
+<p class="home-footer">
+  <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">サードパーティのライセンス</a>
+</p>

@@ -163,7 +163,7 @@ function markdown(text: string, out: Edit[]) {
         isCode[i] = true;
         protect.push([l.start, l.end]);
       }
-    } else if (m) {
+    } else if (m && (m[1][0] !== '`' || !line.slice(m[0].length).includes('`'))) {
       rm(l.start, l.next);
       fence = { ch: m[1][0], len: m[1].length };
     }

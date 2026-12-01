@@ -41,13 +41,28 @@ export function measure(raw: string): TextStats {
   const text = normalizeNewlines(raw);
   let codePoints = 0;
   for (const _ of text) codePoints++;
+  let chars = 0;
+  let charsNoNewline = 0;
+  let charsNoSpace = 0;
+  let charsNoSpacePunct = 0;
+  for (const g of eachGrapheme(text)) {
+    chars++;
+    const kind = charKind(g);
+    if (kind !== 'newline') {
+      charsNoNewline++;
+      if (kind !== 'space') {
+        charsNoSpace++;
+        if (kind !== 'punct') charsNoSpacePunct++;
+      }
+    }
+  }
   return {
-    chars: countGraphemes(text),
+    chars,
     codePoints,
     utf16Units: text.length,
-    charsNoNewline: countGraphemes(text.replace(/\n/g, '')),
-    charsNoSpace: countGraphemes(text.replace(/\s/g, '')), // \s は全角スペースも含む
-    charsNoSpacePunct: countGraphemes(text.replace(/[\s\p{P}\p{S}]/gu, '')),
+    charsNoNewline,
+    charsNoSpace,
+    charsNoSpacePunct,
     lines: text === '' ? 0 : text.split('\n').length,
     words: countWords(text),
     spaceWords: text.split(/\s+/).filter(Boolean).length,

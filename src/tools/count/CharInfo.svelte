@@ -31,12 +31,13 @@
   const detail = $derived(index !== null && index < gs.length ? describeChar(gs, index) : null);
   const cpProps = $derived(ucd && detail ? detail.codePoints.map((c) => ucd!.lookup(c.cp)) : null);
 
-  /** IVD の情報: 異体字シーケンスなら全体の一覧、漢字だけなら登録数 */
+  /** IVD の情報: IVS（U+E0100〜U+E01EF）なら全体の一覧と登録内容、漢字だけなら登録一覧 */
   const ivs = $derived.by(() => {
     if (!detail || !ivd) return null;
     const base = detail.variation?.base ?? detail.codePoints[0].cp;
     const variants = ivd.variants(base);
-    const selector = detail.variation?.selector ?? null;
+    const sel = detail.variation?.selector ?? null;
+    const selector = sel !== null && sel >= 0xe0100 && sel <= 0xe01ef ? sel : null;
     if (!variants.length && selector === null) return null;
     return { base, selector, variants, current: variants.find((v) => v.vs === selector) ?? null };
   });

@@ -32,6 +32,7 @@ describe('exclude: markdown', () => {
 
   it('keeps code contents as is', () => {
     expect(md('`**a**` と\n```js\nconst a = *b*;\n# not heading\n```\n後')).toBe('**a** と\nconst a = *b*;\n# not heading\n後');
+    expect(md('```a`b```\n**太字**')).toBe('a`b\n太字');
     expect(md('\\*そのまま\\*')).toBe('*そのまま*');
   });
 
