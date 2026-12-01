@@ -1,5 +1,5 @@
 import type { Component } from 'svelte';
-import CharCount from '../tools/CharCount.svelte';
+import CharCount from '../tools/count/CharCount.svelte';
 import Compare from '../tools/compare/Compare.svelte';
 
 export interface Tool {
@@ -15,7 +15,7 @@ export const tools: Tool[] = [
   {
     id: 'count',
     name: '文字数カウント',
-    description: 'テキストの文字数・行数・単語数・バイト数をリアルタイムに数えます。',
+    description: '文字数をいろいろな数え方で数えます。X の文字数や原稿用紙の枚数、見えない文字や漢字の区分も確認できます。',
     component: CharCount,
   },
   {
