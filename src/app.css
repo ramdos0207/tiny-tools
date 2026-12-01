@@ -155,7 +155,21 @@ a {
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 28px 24px 64px;
+  padding: 28px 24px 48px;
+}
+.site-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 28px;
+  font-size: 13px;
+}
+.site-footer a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.site-footer a:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 h1 {
   font-size: 24px;
@@ -704,7 +718,8 @@ label.check {
   gap: 16px;
 }
 /* 横幅の広いツールは 3840px までは画面いっぱいに使う（端の余白は .container の padding だけ） */
-.container.wide {
+.container.wide,
+.site-footer.wide {
   max-width: 3840px;
 }
 

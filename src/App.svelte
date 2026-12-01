@@ -36,3 +36,7 @@
     <Home />
   {/if}
 </main>
+
+<footer class="site-footer" class:wide={current?.wide}>
+  <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">サードパーティのライセンス</a>
+</footer>
