@@ -30,4 +30,18 @@ describe('renderLines', () => {
     const { html } = renderLines(graphemes('a'.repeat(RENDER_LIMIT + 10)), false);
     expect(html[0].match(/data-i/g)).toHaveLength(RENDER_LIMIT);
   });
+
+  it('紛らわしい文字・トークン境界・品詞のクラスを付ける', () => {
+    const gs = graphemes('a b');
+    const conf = renderLines(gs, { colorMode: 'none', confusables: new Set([2]) });
+    expect(conf.html[0]).toContain('<span data-i="2" class="conf">b</span>');
+
+    const tok = renderLines(gs, { colorMode: 'token-o200k', tokenClasses: new Uint8Array([1, 2, 2]) });
+    expect(tok.html[0]).toContain('class="tk tk-0">a</span>');
+    expect(tok.html[0]).toContain('class="ws sp tk tk-1"> </span>');
+    expect(tok.html[0]).toContain('class="tk tk-1">b</span>');
+
+    const pos = renderLines(gs, { colorMode: 'pos', posClasses: new Uint8Array([1, 0, 1]) });
+    expect(pos.html[0]).toContain('class="pos-n">a</span>');
+  });
 });

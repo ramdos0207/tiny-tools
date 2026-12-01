@@ -21,6 +21,8 @@ export interface ConfusableRow {
   /** どう紛らわしいか */
   label: string;
   n: number;
+  /** 該当する書記素のインデックス（元のテキストでの位置） */
+  positions: number[];
 }
 
 type Cls = 'kata' | 'hira' | 'han' | 'cjk' | 'letter' | 'digit' | 'other';
@@ -75,8 +77,12 @@ export function findConfusables(text: string): ConfusableRow[] {
   const hit = (i: number, reason: string, label: string) => {
     const key = `${reason}:${gs[i]}`;
     const row = rows.get(key);
-    if (row) row.n++;
-    else rows.set(key, { key, text: gs[i], cp: gs[i].codePointAt(0)!, label, n: 1 });
+    if (row) {
+      row.n++;
+      row.positions.push(i);
+    } else {
+      rows.set(key, { key, text: gs[i], cp: gs[i].codePointAt(0)!, label, n: 1, positions: [i] });
+    }
   };
 
   // ---------- 用字の混在・全角半角の混在（単語ごと） ----------

@@ -2,8 +2,8 @@
   import { tick } from 'svelte';
   import CopyButton from '../../lib/CopyButton.svelte';
   import { Background } from '../../lib/background.svelte';
-  import { graphemes } from '../../lib/chars';
-  import { countGraphemes, measure } from '../../lib/count';
+  import { flaggedCodePoints, graphemes } from '../../lib/chars';
+  import { countGraphemes, lineRange, measure, splitSentenceSpans } from '../../lib/count';
   import { NO_EXCLUDE, applyExclusions, findExclusions, markGraphemes, type ExcludeOptions } from '../../lib/exclude';
   import { NORM_FORMS, normalizeText, type NormForm } from '../../lib/normalize';
   import { Persisted } from '../../lib/persisted.svelte';
@@ -13,8 +13,11 @@
 
   const text = new Persisted('count.text', '');
   let textarea: HTMLTextAreaElement | undefined = $state();
+  let fileInput: HTMLInputElement | undefined = $state();
   let selStart = $state(0);
   let selEnd = $state(0);
+  let dragDepth = $state(0);
+  let fileError = $state('');
 
   // 広い画面では入力欄と表示欄の列をこの位置（ページの先頭からの距離）に貼り付け、ページをスクロールしても動かないようにする
   let layout: HTMLDivElement | undefined = $state();
@@ -56,6 +59,8 @@
   // 数えるのは Web Worker で。計算が終わるまでは前の値を出しておく
   const statsJob = new Background('measure', () => [counted], measure(''));
   const selectedJob = new Background('measure', () => (selected === null ? null : [selected]), null);
+  // 表示欄のハイライト・ジャンプ用（元のテキスト全体に対して紛らわしい文字を探す）
+  const rawConfusablesJob = new Background('findConfusables', () => [text.current], []);
   const stats = $derived(statsJob.current);
   const selectedStats = $derived(selectedJob.current);
   const gs = $derived(graphemes(text.current));
@@ -66,6 +71,8 @@
   const settings = new Persisted('count.settings', {
     crlf: false,
     genkou: '400',
+    genkouCols: 20,
+    genkouRows: 20,
     pairHalfwidth: true,
     indent: false,
     ambiguousWide: true,
@@ -113,11 +120,143 @@
     if (document.activeElement === textarea) updateSelection();
   }
 
-  function pick(i: number) {
+  /** 入力欄の指定範囲を選択してスクロールする */
+  function selectRange(start: number, end: number) {
     if (!textarea) return;
+    textarea.setSelectionRange(start, end);
+    // すでにフォーカスがあるとスクロールしないブラウザがあるため、一度外してから当て直す
+    textarea.blur();
     textarea.focus();
-    textarea.setSelectionRange(gs[i].start, gs[i].end);
     updateSelection();
+  }
+
+  function pick(i: number) {
+    const g = gs[i];
+    if (g) selectRange(g.start, g.end);
+  }
+
+  /** 候補の書記素番号から、現在の選択より後ろのものを順に選んで循環する */
+  function jumpNextGrapheme(indices: number[]) {
+    if (!indices.length) return;
+    const cur = hasSelection ? (caretIndex ?? -1) : -1;
+    const next = indices.find((i) => i > cur) ?? indices[0];
+    pick(next);
+  }
+
+  function jumpToFlagged(cp?: number) {
+    const indices: number[] = [];
+    for (let i = 0; i < gs.length; i++) {
+      const flagged = flaggedCodePoints(gs[i].text);
+      if (cp === undefined ? flagged.length > 0 : flagged.includes(cp)) indices.push(i);
+    }
+    jumpNextGrapheme(indices);
+  }
+
+  function jumpToConfusable(key?: string) {
+    const rows = rawConfusablesJob.current;
+    if (key !== undefined) {
+      const hit = rows.find((r) => r.key === key);
+      if (hit) {
+        jumpNextGrapheme(hit.positions);
+        return;
+      }
+    }
+    const all = new Set<number>();
+    for (const r of rows) for (const p of r.positions) all.add(p);
+    jumpNextGrapheme([...all].sort((a, b) => a - b));
+  }
+
+  function jumpToLine(lineNo: number) {
+    const r = lineRange(text.current, lineNo);
+    if (r) selectRange(r.start, r.end);
+  }
+
+  function jumpToLongestSentence(range: { start: number; end: number } | null, index: number) {
+    if (!edits.length && !normForm.current && range) {
+      selectRange(range.start, range.end);
+      return;
+    }
+    const spans = splitSentenceSpans(text.current);
+    if (!spans.length) return;
+    const target = spans[index] ?? spans.reduce((a, b) => (b.length > a.length ? b : a));
+    selectRange(target.start, target.end);
+  }
+
+  // ---------- ファイルのドラッグ＆ドロップ・読み込み ----------
+
+  const MAX_FILE_BYTES = 10 * 1024 * 1024;
+  const TEXT_EXT =
+    /\.(?:txt|md|markdown|csv|tsv|json|xml|html?|css|m?js|cjs|tsx?|jsx|svelte|vue|ya?ml|toml|ini|tex|srt|vtt|log|rst|org|adoc|py|rs|go|rb|sh|sql|c|h|cpp|java|kt|swift)$/i;
+  const BINARY_EXT =
+    /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|pdf|zip|gz|tar|7z|rar|mp3|wav|ogg|mp4|webm|mov|docx?|xlsx?|pptx?|exe|dll|so|wasm|bin|ttf|otf|woff2?)$/i;
+  const BINARY_MIME =
+    /^(?:image|audio|video)\/|application\/(?:pdf|zip|gzip|x-tar|octet-stream|vnd\.|msword|x-msdownload)/i;
+
+  const isFileDrag = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+
+  async function loadTextFile(file: File) {
+    fileError = '';
+    if (file.size > MAX_FILE_BYTES) {
+      fileError = 'ファイルが大きすぎます（10 MB まで）';
+      return;
+    }
+    if (!TEXT_EXT.test(file.name) && (BINARY_EXT.test(file.name) || BINARY_MIME.test(file.type))) {
+      fileError = 'テキストファイル（.txt・.md など）を読み込めます';
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      let decoded: string;
+      try {
+        decoded = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch {
+        try {
+          decoded = new TextDecoder('shift_jis').decode(buf);
+        } catch {
+          decoded = new TextDecoder('utf-8').decode(buf);
+        }
+      }
+      text.current = decoded;
+      selStart = selEnd = 0;
+      await tick();
+      textarea?.focus();
+      textarea?.setSelectionRange(0, 0);
+      updateSelection();
+    } catch {
+      fileError = 'ファイルを読み込めませんでした';
+    }
+  }
+
+  function onDragEnter(e: DragEvent) {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+  }
+
+  function onDragOver(e: DragEvent) {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+
+  function onDragLeave(e: DragEvent) {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+  }
+
+  function onDrop(e: DragEvent) {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    const file = e.dataTransfer?.files[0];
+    if (file) void loadTextFile(file);
+  }
+
+  function onFileChange(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) void loadTextFile(file);
   }
 
   /** テスト用の文字をカーソル位置に挿入し、挿入した範囲を選択する */
@@ -147,6 +286,7 @@
 
   function clear() {
     text.current = '';
+    fileError = '';
     selStart = selEnd = 0;
     textarea?.focus();
   }
@@ -161,7 +301,16 @@
   それより狭いときは、ラッパー（count-main / count-tools / count-chars）を display: contents にして従来の並びに戻す。
   並びは app.css の grid-template-areas で決めている。
 -->
-<div class="count-layout" bind:this={layout} style:--layout-top="{layoutTop}px">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="count-layout"
+  bind:this={layout}
+  style:--layout-top="{layoutTop}px"
+  ondragenter={onDragEnter}
+  ondragover={onDragOver}
+  ondragleave={onDragLeave}
+  ondrop={onDrop}
+>
   <div class="count-main">
     <div class="toolbar count-toolbar">
       <div class="count-actions">
@@ -170,7 +319,7 @@
       </div>
     </div>
 
-    <div class="field count-input">
+    <div class="field count-input" class:drop-active={dragDepth > 0}>
       <div class="field-head">
         <label for="count-input">テキスト</label>
         <!-- 選択のたびに入力欄の位置が動かないよう、もともとある見出しの行に1行で収める（はみ出す分は省略） -->
@@ -185,14 +334,30 @@
         class="tall"
         bind:this={textarea}
         bind:value={text.current}
-        oninput={updateSelection}
+        oninput={() => {
+          fileError = '';
+          updateSelection();
+        }}
         onselect={updateSelection}
         onclick={updateSelection}
         onkeyup={updateSelection}
-        placeholder="ここにテキストを入力・貼り付け"
+        placeholder="ここにテキストを入力・貼り付け（.txt / .md のドロップも可）"
         spellcheck="false"
       ></textarea>
-      <button class="small count-sample" onclick={insertSample}>テスト用の文字を挿入</button>
+      <div class="count-input-actions">
+        <button class="small" onclick={() => fileInput?.click()}>ファイルを開く</button>
+        <button class="small" onclick={insertSample}>テスト用の文字を挿入</button>
+        <input
+          type="file"
+          class="sr-only"
+          bind:this={fileInput}
+          accept=".txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.xml,.yml,.yaml,.log,text/*"
+          onchange={onFileChange}
+        />
+        {#if fileError}
+          <span class="file-error warn-text">{fileError}</span>
+        {/if}
+      </div>
       <div class="count-exclude" role="group" aria-labelledby="count-exclude-label">
         <span id="count-exclude-label" class="count-exclude-label">数えないもの</span>
         {#each excludeItems as item (item.key)}
@@ -241,10 +406,29 @@
         </div>
       {/each}
     </div>
-    <Details text={counted} {selected} {stats} {selectedStats} bind:settings={settings.current} />
+    <Details
+      text={counted}
+      {selected}
+      {stats}
+      {selectedStats}
+      bind:settings={settings.current}
+      onjumpLine={jumpToLine}
+      onjumpLongestSentence={jumpToLongestSentence}
+      onjumpFlagged={jumpToFlagged}
+      onjumpConfusable={jumpToConfusable}
+    />
   </div>
 
   <div class="count-chars">
-    <RenderView text={text.current} {gs} {marks} {caretIndex} onpick={pick} />
+    <RenderView
+      text={text.current}
+      {gs}
+      {marks}
+      {caretIndex}
+      confusables={rawConfusablesJob.current}
+      onpick={pick}
+      onjumpFlagged={() => jumpToFlagged()}
+      onjumpConfusable={() => jumpToConfusable()}
+    />
   </div>
 </div>

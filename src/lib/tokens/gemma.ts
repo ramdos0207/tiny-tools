@@ -97,24 +97,59 @@ export class GemmaTokenizer {
   }
 
   count(text: string): number {
-    if (!this.added) return this.countBpe(text);
+    if (!this.added) return this.runBpe(text).count;
     let n = 0;
     let last = 0;
     for (const m of text.matchAll(this.added)) {
-      n += this.countBpe(text.slice(last, m.index)) + 1;
+      n += this.runBpe(text.slice(last, m.index)).count + 1;
       last = m.index + m[0].length;
     }
-    return n + this.countBpe(text.slice(last));
+    return n + this.runBpe(text.slice(last)).count;
   }
 
-  /** 追加トークンを含まない部分を BPE で数える */
-  private countBpe(segment: string): number {
-    if (!segment) return 0;
+  /** トークン境界（UTF-16 の範囲）と合計トークン数を返す */
+  tokenizeSpans(text: string): { spans: { start: number; end: number }[]; total: number } {
+    if (!text) return { spans: [], total: 0 };
+    const spans: { start: number; end: number }[] = [];
+    let total = 0;
+    const pushBpe = (segment: string, baseOffset: number) => {
+      if (!segment) return;
+      const res = this.runBpe(segment);
+      total += res.count;
+      let i = 0;
+      while (i >= 0 && i < res.len) {
+        const endIdx = res.next[i] >= 0 ? res.next[i] : res.len;
+        spans.push({ start: baseOffset + res.offsets[i], end: baseOffset + res.offsets[endIdx] });
+        i = res.next[i];
+      }
+    };
+    if (!this.added) {
+      pushBpe(text, 0);
+      return { spans, total };
+    }
+    let last = 0;
+    for (const m of text.matchAll(this.added)) {
+      pushBpe(text.slice(last, m.index), last);
+      spans.push({ start: m.index, end: m.index + m[0].length });
+      total++;
+      last = m.index + m[0].length;
+    }
+    pushBpe(text.slice(last), last);
+    return { spans, total };
+  }
+
+  /** 追加トークンを含まない部分を BPE で分割する */
+  private runBpe(segment: string): { count: number; len: number; next: Int32Array; offsets: Int32Array } {
+    if (!segment) return { count: 0, len: 0, next: new Int32Array(0), offsets: new Int32Array(0) };
     const s = segment.replaceAll(' ', '▁');
-    // 各記号の ID。語彙にない文字は UTF-8 のバイトに分かれ、どれともマージしないので -1 にしておく
+    // 各記号の ID と元の UTF-16 オフセット。語彙にない文字は UTF-8 のバイトに分かれ、どれともマージしないので -1 にしておく
     const ids: number[] = [];
+    const offsetList: number[] = [];
     let byteTokens = 0;
+    let utf16Pos = 0;
     for (const ch of s) {
+      offsetList.push(utf16Pos);
+      utf16Pos += ch.length;
       const cp = ch.codePointAt(0)!;
       const id = this.chars.get(cp);
       if (id === undefined) {
@@ -122,7 +157,9 @@ export class GemmaTokenizer {
         byteTokens += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
       } else ids.push(id);
     }
+    offsetList.push(utf16Pos);
     const len = ids.length;
+    const offsets = Int32Array.from(offsetList);
     let symbols = 0;
     for (const id of ids) if (id >= 0) symbols++;
 
@@ -196,6 +233,6 @@ export class GemmaTokenizer {
         if (rn >= 0) push(rn * SHIFT + pos);
       }
     }
-    return symbols + byteTokens;
+    return { count: symbols + byteTokens, len, next, offsets };
   }
 }

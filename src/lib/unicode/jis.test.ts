@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import data from './data/jis.json';
-import { Jis, type JisData } from './jis';
+import { Jis, jisClass, type JisData } from './jis';
 
 const jis = new Jis(data as unknown as JisData);
 
@@ -40,5 +40,15 @@ describe('JIS の水準', () => {
 
   it('どの表にもない字', () => {
     expect(jis.lookup('𠮷')).toEqual({ x0213: null, x0212: null });
+  });
+
+  it('jisClass で漢字の JIS 水準を分類する', () => {
+    expect(jisClass(jis, '亜')).toBe('l1');
+    expect(jisClass(jis, '弌')).toBe('l2');
+    expect(jisClass(jis, '鷗')).toBe('l3');
+    expect(jisClass(jis, '𩸽')).toBe('l4');
+    expect(jisClass(jis, '𠮷')).toBe('out');
+    expect(jisClass(jis, 'あ')).toBeNull();
+    expect(jisClass(jis, '々')).toBeNull();
   });
 });

@@ -80,6 +80,31 @@ export const JIS_LEVEL_LABELS: Record<JisLevel, string> = {
   4: '第4水準',
 };
 
+/** 漢字の JIS 水準分類（表示欄の色分け・集計用） */
+export type JisClass = 'l1' | 'l2' | 'l3' | 'l4' | 'sup' | 'out';
+
+export const JIS_CLASSES: { key: JisClass; label: string; short: string }[] = [
+  { key: 'l1', label: 'JIS 第1水準', short: '第1水準' },
+  { key: 'l2', label: 'JIS 第2水準', short: '第2水準' },
+  { key: 'l3', label: 'JIS 第3水準', short: '第3水準' },
+  { key: 'l4', label: 'JIS 第4水準', short: '第4水準' },
+  { key: 'sup', label: '補助漢字（JIS X 0212）', short: '補助漢字' },
+  { key: 'out', label: 'JIS 水準外', short: '水準外' },
+];
+
+const RE_HAN = /^\p{Script=Han}$/u;
+const NOT_CLASSIFIED = new Set(['々', '〆', '〇', '〻']);
+
+/** 漢字の JIS 水準を返す。漢字でなければ null */
+export function jisClass(jis: Jis, g: string): JisClass | null {
+  const base = String.fromCodePoint(g.codePointAt(0)!);
+  if (!RE_HAN.test(base) || NOT_CLASSIFIED.has(base)) return null;
+  const { x0213, x0212 } = jis.lookup(g);
+  if (x0213?.level) return `l${x0213.level}` as JisClass;
+  if (x0212?.kanji) return 'sup';
+  return 'out';
+}
+
 let loading: Promise<Jis> | null = null;
 
 export function loadJis(): Promise<Jis> {

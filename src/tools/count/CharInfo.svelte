@@ -15,7 +15,17 @@
     type Ucd,
   } from '../../lib/unicode/ucd';
 
-  let { gs, index }: { gs: Grapheme[]; index: number | null } = $props();
+  let {
+    gs,
+    index,
+    confusableReason = null,
+    posLabel = null,
+  }: {
+    gs: Grapheme[];
+    index: number | null;
+    confusableReason?: string | null;
+    posLabel?: string | null;
+  } = $props();
 
   let ucd: Ucd | null = $state.raw(null);
   let ivd: Ivd | null = $state.raw(null);
@@ -79,6 +89,12 @@
       <dl class="info-grid">
         <div><dt>位置</dt><dd>{fmt(detail.line)} 行 {fmt(detail.col)} 文字目</dd></div>
         <div><dt>文字種</dt><dd>{detail.kind}{detail.kanji ? `・${detail.kanji}` : ''}</dd></div>
+        {#if posLabel}
+          <div><dt>品詞</dt><dd>{posLabel}</dd></div>
+        {/if}
+        {#if confusableReason}
+          <div><dt>紛らわしい文字</dt><dd class="conf-text">{confusableReason}</dd></div>
+        {/if}
         <div><dt>幅</dt><dd>{detail.width}</dd></div>
         <div><dt>出現回数</dt><dd>{fmt(detail.occurrences)} 回</dd></div>
         <div><dt>UTF-8</dt><dd class="mono">{detail.utf8}</dd></div>

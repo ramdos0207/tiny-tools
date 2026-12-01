@@ -29,6 +29,26 @@
   --k-sec: #d6e6f7;
   --k-jin: #fde2c4;
   --k-out: #f8cfd6;
+  /* JIS 水準の色分け */
+  --j-l1: #d7efdb;
+  --j-l2: #d6e6f7;
+  --j-l3: #fdefc4;
+  --j-l4: #fde0c4;
+  --j-sup: #e8dcf8;
+  --j-out: #f8cfd6;
+  /* LLM トークン境界の色分け（交互に使う5色） */
+  --tk-0: #d6e6f7;
+  --tk-1: #d7efdb;
+  --tk-2: #fdefc4;
+  --tk-3: #e8dcf8;
+  --tk-4: #f8cfd6;
+  /* 紛らわしい文字のハイライト */
+  --conf-text: #9a5200;
+  --conf-bg: #fff2db;
+  --conf-line: #e07b18;
+  /* 品詞ごとの色分け（OKLCH 明度） */
+  --pos-l: 0.44;
+  --pos-l-muted: 0.56;
   --mono:
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK JP",
     monospace;
@@ -63,6 +83,22 @@
     --k-sec: #1b3150;
     --k-jin: #4a3115;
     --k-out: #4d1f29;
+    --j-l1: #1c3824;
+    --j-l2: #1b3150;
+    --j-l3: #453915;
+    --j-l4: #4a2d15;
+    --j-sup: #35234d;
+    --j-out: #4d1f29;
+    --tk-0: #1b3150;
+    --tk-1: #1c3824;
+    --tk-2: #453915;
+    --tk-3: #35234d;
+    --tk-4: #4d1f29;
+    --conf-text: #f0a74d;
+    --conf-bg: #3b2910;
+    --conf-line: #d9822b;
+    --pos-l: 0.8;
+    --pos-l-muted: 0.67;
   }
 }
 
@@ -422,6 +458,21 @@ input[type="number"] {
   color: var(--del-text);
   font-weight: 600;
 }
+.conf-text {
+  color: var(--conf-text);
+  font-weight: 600;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .mono {
   font-family: var(--mono);
   letter-spacing: 0;
@@ -543,9 +594,104 @@ label.check {
 .k-jin { background: var(--k-jin); }
 .k-out { background: var(--k-out); }
 
+.j-l1 { background: var(--j-l1); }
+.j-l2 { background: var(--j-l2); }
+.j-l3 { background: var(--j-l3); }
+.j-l4 { background: var(--j-l4); }
+.j-sup { background: var(--j-sup); }
+.j-out { background: var(--j-out); }
+
+.tk-0 { background: var(--tk-0); }
+.tk-1 { background: var(--tk-1); }
+.tk-2 { background: var(--tk-2); }
+.tk-3 { background: var(--tk-3); }
+.tk-4 { background: var(--tk-4); }
+
+/* 品詞ごとの色分け（nerd-traQ の classify.ts ベース） */
+.pos-n { color: oklch(var(--pos-l) 0.15 145); }
+.pos-n-prop { color: oklch(var(--pos-l) 0.15 158); }
+.pos-n-person { color: oklch(var(--pos-l) 0.14 170); }
+.pos-n-place { color: oklch(var(--pos-l) 0.15 132); }
+.pos-n-org { color: oklch(var(--pos-l) 0.12 182); }
+.pos-n-pron { color: oklch(var(--pos-l) 0.12 125); }
+.pos-n-sahen { color: oklch(var(--pos-l) 0.14 112); }
+.pos-n-adjv { color: oklch(var(--pos-l) 0.15 55); }
+.pos-n-nai { color: oklch(var(--pos-l) 0.12 100); }
+.pos-n-adv { color: oklch(var(--pos-l) 0.08 150); }
+.pos-n-dep { color: oklch(var(--pos-l) 0.06 155); }
+.pos-n-suf { color: oklch(var(--pos-l) 0.1 165); }
+.pos-n-counter { color: oklch(var(--pos-l) 0.1 200); }
+.pos-n-misc { color: oklch(var(--pos-l) 0.09 140); }
+.pos-v { color: oklch(var(--pos-l) 0.19 25); }
+.pos-v-dep { color: oklch(var(--pos-l) 0.11 38); }
+.pos-v-suf { color: oklch(var(--pos-l) 0.15 5); }
+.pos-aux { color: oklch(var(--pos-l) 0.07 15); }
+.pos-a { color: oklch(var(--pos-l) 0.13 95); }
+.pos-a-dep { color: oklch(var(--pos-l) 0.07 90); }
+.pos-a-suf { color: oklch(var(--pos-l) 0.12 78); }
+.pos-adv { color: oklch(var(--pos-l-muted) 0.055 85); }
+.pos-adv-p { color: oklch(var(--pos-l-muted) 0.055 60); }
+.pos-p-case { color: oklch(var(--pos-l-muted) 0.065 250); }
+.pos-p-bind { color: oklch(var(--pos-l-muted) 0.07 305); }
+.pos-p-final { color: oklch(var(--pos-l-muted) 0.07 200); }
+.pos-p-conj { color: oklch(var(--pos-l-muted) 0.07 30); }
+.pos-p-adv { color: oklch(var(--pos-l-muted) 0.065 100); }
+.pos-p-para { color: oklch(var(--pos-l-muted) 0.065 170); }
+.pos-p-adnom { color: oklch(var(--pos-l-muted) 0.07 140); }
+.pos-p-advz { color: oklch(var(--pos-l-muted) 0.065 70); }
+.pos-p-misc { color: oklch(var(--pos-l-muted) 0.065 340); }
+.pos-adn { color: oklch(var(--pos-l-muted) 0.055 125); }
+.pos-conj { color: oklch(var(--pos-l-muted) 0.055 275); }
+.pos-intj { color: oklch(var(--pos-l-muted) 0.065 340); }
+.pos-filler { color: oklch(var(--pos-l-muted) 0 0); }
+.pos-misc { color: oklch(var(--pos-l-muted) 0 0); }
+.pos-pre-n { color: oklch(var(--pos-l-muted) 0.075 145); }
+.pos-pre-v { color: oklch(var(--pos-l-muted) 0.075 25); }
+.pos-pre-a { color: oklch(var(--pos-l-muted) 0.075 95); }
+.pos-pre-num { color: oklch(var(--pos-l-muted) 0.075 250); }
+.pos-num { color: oklch(var(--pos-l) 0.16 250); }
+.pos-sym { color: oklch(var(--pos-l) 0.1 235); }
+.pos-sym-alpha { color: oklch(var(--pos-l) 0.13 265); }
+.pos-sym-punct { color: oklch(var(--pos-l-muted) 0.05 230); }
+.pos-sym-paren { color: oklch(var(--pos-l) 0.08 215); }
+.pos-foreign { color: oklch(var(--pos-l) 0.12 282); }
+.pos-unk { color: oklch(var(--pos-l) 0.08 245); }
+
+/* 紛らわしい文字は他の色分けより目立つように下線と背景で示す */
+.render-view .conf {
+  background: var(--conf-bg);
+  border-bottom: 2px solid var(--conf-line);
+}
+
+.render-head {
+  flex-wrap: wrap;
+}
+.render-controls {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+select.render-color-select {
+  font-size: 13px;
+  padding: 1px 6px;
+}
+button.inline-jump {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+button.inline-jump:hover {
+  border-color: transparent;
+  opacity: 0.8;
+}
+
 .kanji-legend {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 14px;
   margin: 0;
   padding: 0;
@@ -562,9 +708,21 @@ label.check {
   height: 12px;
   border-radius: 2px;
 }
+.kanji-legend .swatch.pos-swatch {
+  background: currentColor;
+}
 .kanji-legend .n {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.token-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.legend-note {
+  margin: 0;
+  font-size: 12px;
 }
 
 /* 文字の情報。中身の量で高さが変わると下が動くので、高さは固定して中でスクロールする */
@@ -795,8 +953,18 @@ label.check {
   margin-top: 8px;
 }
 /* 入力欄のすぐ下に左寄せで置く（広い画面では入力欄の列だけがこの分低くなる） */
-.count-sample {
-  align-self: flex-start;
+.count-input-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.file-error {
+  font-size: 12px;
+}
+.count-input.drop-active textarea {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .count-exclude {
   display: flex;
@@ -1025,6 +1193,22 @@ dl.rows dd.max {
   font-weight: 400;
   color: var(--muted);
 }
+button.jump-link {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--accent);
+  white-space: normal;
+  text-align: right;
+}
+button.jump-link:hover {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 .meter {
   display: flex;
@@ -1193,16 +1377,36 @@ ul.kinds .bar {
 ul.flagged {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: 14px;
 }
 ul.flagged li {
+  display: block;
+}
+button.flagged-row {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  white-space: normal;
+}
+button.flagged-row:hover {
+  border-color: transparent;
+  background: var(--bg);
+}
+ul.flagged .flagged-label {
+  min-width: 0;
 }
 ul.flagged .badge,
 ul.flagged .mono,
@@ -1219,11 +1423,56 @@ ul.flagged .badge.confusable {
   padding: 0 4px;
   font-size: 14px;
   font-weight: 400;
+  background: var(--conf-bg);
+  border-bottom: 2px solid var(--conf-line);
 }
 ul.flagged .n {
   margin-left: auto;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* 頻出語ランキング */
+ol.word-freq {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+ol.word-freq li {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 3px;
+}
+ol.word-freq .rank {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+ol.word-freq .word {
+  min-width: 0;
+  font-weight: 600;
+}
+ol.word-freq .pos {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+ol.word-freq .n {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+ol.word-freq .bar {
+  grid-column: 1 / -1;
+  height: 4px;
 }
 
 /* ---------- diff ---------- */

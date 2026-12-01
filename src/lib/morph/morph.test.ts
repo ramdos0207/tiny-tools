@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeTokens } from './index';
+import { buildPosHighlight, summarizeTokens } from './index';
+import { POS_CATEGORIES } from './posColor';
 import { createTokenizer, DICT_FILES, type DictName } from './ipadic';
 import { fetchGzip } from './load';
 import base from 'kuromoji/dict/base.dat.gz?inline';
@@ -52,5 +53,23 @@ describe('形態素解析', async () => {
     expect(r.keysUnknown).toBe(1); // ※
     // ABC(3) + kabusikigaisya(14) + 空白(1) + tyuui(5) + 改行(1)
     expect(r.keys.romaji.short).toBe(24);
+  });
+
+  it('頻出語ランキング（内容語とすべて）を集計する', () => {
+    const r = summarize('猫は猫が好きで、猫と走る。走った。');
+    expect(r.topWords[0]).toEqual({ word: '猫', pos: '名詞', n: 3 });
+    expect(r.topWords[1]).toEqual({ word: '走る', pos: '動詞', n: 2 });
+    // 内容語には助詞が入らない
+    expect(r.topWords.some((w) => w.pos === '助詞')).toBe(false);
+    // すべてには助詞も含まれる
+    expect(r.topAllWords.some((w) => w.pos === '助詞')).toBe(true);
+  });
+
+  it('品詞ハイライトで書記素ごとにカテゴリを割り当てる', () => {
+    const text = '猫が走る。';
+    const hl = buildPosHighlight(text, tokenizer.tokenize(text));
+    const cats = [...hl.classes].map((idx) => (idx ? POS_CATEGORIES[idx - 1] : null));
+    expect(cats).toEqual(['n', 'p-case', 'v', 'v', 'sym-punct']);
+    expect(hl.counts).toMatchObject({ noun: 1, verb: 1, gray: 1, blue: 1 });
   });
 });

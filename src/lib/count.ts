@@ -126,56 +126,142 @@ export function breakdown(raw: string): Breakdown {
 
 // ---------- 文・段落 ----------
 
+export interface SentenceSpan {
+  text: string;
+  /** raw 内の UTF-16 開始位置 */
+  start: number;
+  /** raw 内の UTF-16 終了位置 */
+  end: number;
+  /** 空白を除いた書記素数 */
+  length: number;
+}
+
 export interface ProseStats {
   sentences: number;
   paragraphs: number;
   /** 1文の平均の長さ（空白を除いた文字数） */
   avgSentence: number;
   maxSentence: number;
+  /** いちばん長い文の UTF-16 範囲（文がなければ null） */
+  maxSentenceRange: { start: number; end: number } | null;
+  /** いちばん長い文の番号（0始まり。文がなければ -1） */
+  maxSentenceIndex: number;
+  /** いちばん長い行の書記素数（改行を除く） */
+  maxLineChars: number;
+  /** いちばん長い行の行番号（1始まり。空なら 0） */
+  maxLineNo: number;
 }
 
 const OPEN_BRACKETS = new Set([...'「『（(【〔〈《［[｛{“‘']);
 const CLOSE_BRACKETS = new Set([...'」』）)】〕〉》］]｝}”’']);
 const ENDERS = new Set([...'。！？!?．｡']);
 
-/** 文に分ける。かっこの中の「。」では区切らず、改行（段落の終わり）でも区切る */
-export function splitSentences(raw: string): string[] {
-  const chars = [...normalizeNewlines(raw)];
-  const out: string[] = [];
-  let cur = '';
+/** 文に分けて、元の文字列内での UTF-16 位置も返す。かっこの中の「。」では区切らず、改行（段落の終わり）でも区切る */
+export function splitSentenceSpans(raw: string): SentenceSpan[] {
+  const out: SentenceSpan[] = [];
+  let curStart = -1;
+  let curEnd = -1;
   let depth = 0;
   let ending = false;
   const flush = () => {
-    if (cur.trim()) out.push(cur.trim());
-    cur = '';
+    if (curStart >= 0 && curEnd > curStart) {
+      let s = curStart;
+      let e = curEnd;
+      while (s < e && /\s/.test(raw[s])) s++;
+      while (e > s && /\s/.test(raw[e - 1])) e--;
+      if (e > s) {
+        const text = raw.slice(s, e);
+        out.push({ text, start: s, end: e, length: countGraphemes(text.replace(/\s/g, '')) });
+      }
+    }
+    curStart = -1;
+    curEnd = -1;
     ending = false;
   };
-  chars.forEach((ch, i) => {
-    if (ch === '\n') {
+  let i = 0;
+  while (i < raw.length) {
+    const cp = raw.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const ch = step === 2 ? raw.slice(i, i + 2) : raw[i];
+    if (ch === '\r' || ch === '\n') {
       flush();
       depth = 0;
-      return;
+      i += ch === '\r' && raw[i + 1] === '\n' ? 2 : 1;
+      continue;
     }
     // 文末記号の後ろに続く文末記号・閉じかっこは同じ文に含める
     if (ending && !ENDERS.has(ch) && !CLOSE_BRACKETS.has(ch)) flush();
-    cur += ch;
+    if (curStart < 0) curStart = i;
+    curEnd = i + step;
     if (OPEN_BRACKETS.has(ch)) depth++;
     else if (CLOSE_BRACKETS.has(ch)) depth = Math.max(0, depth - 1);
     else if (depth === 0 && ENDERS.has(ch)) ending = true;
     // 半角ピリオドは、後ろが空白か末尾のときだけ文末とみなす（3.14 や URL を区切らない）
-    else if (depth === 0 && ch === '.' && (i === chars.length - 1 || /\s/.test(chars[i + 1]))) ending = true;
-  });
+    else if (depth === 0 && ch === '.' && (curEnd === raw.length || /\s/.test(raw[curEnd]))) ending = true;
+    i = curEnd;
+  }
   flush();
   return out;
 }
 
+/** 文に分ける。かっこの中の「。」では区切らず、改行（段落の終わり）でも区切る */
+export function splitSentences(raw: string): string[] {
+  return splitSentenceSpans(raw).map((s) => s.text);
+}
+
+/** 1始まりの行番号に対応する UTF-16 範囲（行末の改行は除く） */
+export function lineRange(raw: string, lineNo: number): { start: number; end: number } | null {
+  if (lineNo < 1 || raw === '') return null;
+  let line = 1;
+  let start = 0;
+  let i = 0;
+  while (i < raw.length) {
+    if (raw[i] === '\r' || raw[i] === '\n') {
+      if (line === lineNo) return { start, end: i };
+      line++;
+      i += raw[i] === '\r' && raw[i + 1] === '\n' ? 2 : 1;
+      start = i;
+      continue;
+    }
+    i++;
+  }
+  return line === lineNo ? { start, end: raw.length } : null;
+}
+
 export function proseStats(raw: string): ProseStats {
-  const sentences = splitSentences(raw).map((s) => countGraphemes(s.replace(/\s/g, '')));
-  const total = sentences.reduce((a, b) => a + b, 0);
+  const spans = splitSentenceSpans(raw);
+  let total = 0;
+  let maxSentence = 0;
+  let maxSentenceIndex = -1;
+  spans.forEach((s, i) => {
+    total += s.length;
+    if (s.length > maxSentence) {
+      maxSentence = s.length;
+      maxSentenceIndex = i;
+    }
+  });
+  const text = normalizeNewlines(raw);
+  let paragraphs = 0;
+  let maxLineChars = 0;
+  let maxLineNo = 0;
+  if (text !== '') {
+    text.split('\n').forEach((line, i) => {
+      if (line.trim()) paragraphs++;
+      const n = countGraphemes(line);
+      if (n > maxLineChars || maxLineNo === 0) {
+        maxLineChars = n;
+        maxLineNo = i + 1;
+      }
+    });
+  }
   return {
-    sentences: sentences.length,
-    paragraphs: normalizeNewlines(raw).split('\n').filter((l) => l.trim()).length,
-    avgSentence: sentences.length ? total / sentences.length : 0,
-    maxSentence: sentences.length ? Math.max(...sentences) : 0,
+    sentences: spans.length,
+    paragraphs,
+    avgSentence: spans.length ? total / spans.length : 0,
+    maxSentence,
+    maxSentenceRange: maxSentenceIndex >= 0 ? { start: spans[maxSentenceIndex].start, end: spans[maxSentenceIndex].end } : null,
+    maxSentenceIndex,
+    maxLineChars,
+    maxLineNo,
   };
 }

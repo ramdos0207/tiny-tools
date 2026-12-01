@@ -6,9 +6,25 @@
 
 import { flaggedCodePoints, hex, specialChar, type Grapheme } from './chars';
 import { kanjiClass } from './kanji';
+import { POS_CATEGORIES } from './morph/posColor';
+import { jisClass, type Jis } from './unicode/jis';
 
 /** これより多い文字はレンダリング欄に出さない（重くなるため） */
 export const RENDER_LIMIT = 30000;
+
+export type ColorMode = 'none' | 'kanji' | 'jis' | 'token-o200k' | 'token-gemma' | 'pos';
+
+export interface RenderOptions {
+  colorMode: ColorMode;
+  marks?: Uint8Array;
+  /** 紛らわしい文字の書記素インデックス */
+  confusables?: Set<number>;
+  jis?: Jis | null;
+  /** トークン境界の色分け用（1..5 がトークン色） */
+  tokenClasses?: Uint8Array | null;
+  /** 品詞色分け用（1..N が POS_CATEGORIES[v - 1]） */
+  posClasses?: Uint8Array | null;
+}
 
 const HTML_SPECIAL = /[&<>]/;
 // ほとんどの文字はそのままなので、置き換えが要るときだけ replace する（文字ごとに呼ぶので）
@@ -23,14 +39,15 @@ export interface RenderedLines {
 }
 
 /** marks は書記素ごとの「数えないもの」の印（0: 数える、1: 数えない、2: 別の文字として数える） */
-export function renderLines(gs: Grapheme[], kanjiColor: boolean, marks?: Uint8Array): RenderedLines {
+export function renderLines(gs: Grapheme[], opts: boolean | RenderOptions, marks?: Uint8Array): RenderedLines {
+  const o: RenderOptions = typeof opts === 'boolean' ? { colorMode: opts ? 'kanji' : 'none', marks } : opts;
   const html: string[] = [];
   const starts: number[] = [];
   const n = Math.min(gs.length, RENDER_LIMIT);
   let line: string[] = [];
   let start = 0;
   for (let i = 0; i < n; i++) {
-    line.push(renderOne(gs[i].text, i - start, kanjiColor, marks?.[i] ?? 0));
+    line.push(renderOne(gs[i].text, i - start, i, o));
     if (NEWLINES.has(gs[i].text)) {
       html.push(line.join(''));
       starts.push(start);
@@ -49,22 +66,27 @@ const NEWLINES = new Set(['\n', '\r\n', '\r']);
 
 const MARK_CLASSES = ['', 'ex', 'rep'];
 
-function renderOne(g: string, i: number, kanjiColor: boolean, mark: number): string {
+function renderOne(g: string, i: number, gi: number, opts: RenderOptions): string {
+  const mark = opts.marks?.[gi] ?? 0;
+  const isTokenMode = opts.colorMode === 'token-o200k' || opts.colorMode === 'token-gemma';
+  const tk = isTokenMode && !mark && opts.tokenClasses && gi < opts.tokenClasses.length ? opts.tokenClasses[gi] : 0;
+  const tkCls = tk ? `tk tk-${tk - 1}` : '';
+  const conf = opts.confusables?.has(gi) ? 'conf' : '';
   const span = (cls: string, html: string) => {
-    const c = [cls, MARK_CLASSES[mark]].filter(Boolean).join(' ');
+    const c = [cls, conf, MARK_CLASSES[mark]].filter(Boolean).join(' ');
     return `<span data-i="${i}"${c ? ` class="${c}"` : ''}>${html}</span>`;
   };
   switch (g) {
     case '\n':
     case '\r\n':
     case '\r':
-      return span('ws nl', '↵');
+      return span(tkCls ? `ws nl ${tkCls}` : 'ws nl', '↵');
     case '\t':
-      return span('ws tab', '→');
+      return span(tkCls ? `ws tab ${tkCls}` : 'ws tab', '→');
     case ' ':
-      return span('ws sp', ' ');
+      return span(tkCls ? `ws sp ${tkCls}` : 'ws sp', ' ');
     case '　':
-      return span('ws zsp', '　');
+      return span(tkCls ? `ws zsp ${tkCls}` : 'ws zsp', '　');
   }
   const flagged = flaggedCodePoints(g);
   if (flagged.length) {
@@ -72,11 +94,30 @@ function renderOne(g: string, i: number, kanjiColor: boolean, mark: number): str
     const badges = flagged
       .map((cp) => `<span class="badge">${escapeHtml(specialChar(cp)?.abbr ?? hex(cp))}</span>`)
       .join('');
-    return span('warn', escapeHtml(visible) + badges);
+    return span(tkCls ? `warn ${tkCls}` : 'warn', escapeHtml(visible) + badges);
   }
-  if (kanjiColor && !mark) {
-    const cls = kanjiClass(g);
-    if (cls) return span(`k k-${cls}`, g);
+  if (!mark) {
+    switch (opts.colorMode) {
+      case 'kanji': {
+        const cls = kanjiClass(g);
+        if (cls) return span(`k k-${cls}`, g);
+        break;
+      }
+      case 'jis': {
+        const cls = opts.jis ? jisClass(opts.jis, g) : null;
+        if (cls) return span(`j j-${cls}`, g);
+        break;
+      }
+      case 'token-o200k':
+      case 'token-gemma':
+        if (tkCls) return span(tkCls, escapeHtml(g));
+        break;
+      case 'pos': {
+        const p = opts.posClasses && gi < opts.posClasses.length ? opts.posClasses[gi] : 0;
+        if (p > 0) return span(`pos-${POS_CATEGORIES[p - 1]}`, escapeHtml(g));
+        break;
+      }
+    }
   }
   return span('', escapeHtml(g));
 }

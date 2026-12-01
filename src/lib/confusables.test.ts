@@ -6,7 +6,9 @@ const found = (text: string) => findConfusables(text).map((r) => `${r.text}:${r.
 
 describe('紛らわしい文字', () => {
   it('ラテン文字の単語に混ざったキリル文字', () => {
-    expect(found('pаypаl を開く')).toEqual(['а:script-Latin:2']);
+    const rows = findConfusables('pаypаl を開く');
+    expect(rows.map((r) => `${r.text}:${r.key.split(':')[0]}:${r.n}`)).toEqual(['а:script-Latin:2']);
+    expect(rows[0].positions).toEqual([1, 4]);
   });
 
   it('漢字・かなとの組み合わせは混在とみなさない', () => {

@@ -2,6 +2,7 @@
   import { hex, specialChar } from '../../lib/chars';
   import { Background } from '../../lib/background.svelte';
   import { breakdown, proseStats, type TextStats } from '../../lib/count';
+  import { GENKOU_PRESETS } from '../../lib/genkou';
   import CompressCard from './CompressCard.svelte';
   import DistinctCard from './DistinctCard.svelte';
   import KanaCard from './KanaCard.svelte';
@@ -12,10 +13,13 @@
   import ReadingCard from './ReadingCard.svelte';
   import TokenCard from './TokenCard.svelte';
   import WidthCard from './WidthCard.svelte';
+  import WordFreqCard from './WordFreqCard.svelte';
 
   interface Settings {
     crlf: boolean;
     genkou: string;
+    genkouCols: number;
+    genkouRows: number;
     pairHalfwidth: boolean;
     indent: boolean;
     ambiguousWide: boolean;
@@ -29,18 +33,21 @@
     stats,
     selectedStats = null,
     settings = $bindable(),
+    onjumpLine,
+    onjumpLongestSentence,
+    onjumpFlagged,
+    onjumpConfusable,
   }: {
     text: string;
     selected?: string | null;
     stats: TextStats;
     selectedStats?: TextStats | null;
     settings: Settings;
+    onjumpLine?: (lineNo: number) => void;
+    onjumpLongestSentence?: (range: { start: number; end: number } | null, index: number) => void;
+    onjumpFlagged?: (cp: number) => void;
+    onjumpConfusable?: (key: string) => void;
   } = $props();
-
-  const genkouPresets = [
-    { value: '400', label: '400字', cols: 20, rows: 20 },
-    { value: '200', label: '200字', cols: 20, rows: 10 },
-  ];
 
   // 並びは analysis.ts の legacy の戻り値と同じ
   const legacyEncodings = [
@@ -48,13 +55,23 @@
     { label: 'JIS', sub: 'ISO-2022-JP' },
     { label: 'EUC-JP', sub: '' },
   ];
-  const preset = $derived(genkouPresets.find((p) => p.value === settings.genkou) ?? genkouPresets[0]);
+  const preset = $derived(GENKOU_PRESETS.find((p) => p.value === settings.genkou) ?? null);
+  const clampSize = (n: number, fallback: number) => (Number.isFinite(n) && n >= 1 ? Math.min(500, Math.floor(n)) : fallback);
   const genkouOpts = $derived({
-    cols: preset.cols,
-    rows: preset.rows,
+    cols: preset ? preset.cols : clampSize(settings.genkouCols, 20),
+    rows: preset ? preset.rows : clampSize(settings.genkouRows, 20),
     pairHalfwidth: settings.pairHalfwidth,
     indent: settings.indent,
   });
+
+  function changeGenkouPreset(value: string) {
+    const prev = GENKOU_PRESETS.find((p) => p.value === settings.genkou);
+    if (value === 'custom' && prev) {
+      settings.genkouCols = prev.cols;
+      settings.genkouRows = prev.rows;
+    }
+    settings.genkou = value;
+  }
 
   // 重い計算は Web Worker で。全体の値と選択範囲の値（選択していないときは null）を別々に計算する
   const ZERO = { bytes: 0, unencodable: 0 };
@@ -66,7 +83,7 @@
   const selBdJob = new Background('breakdown', () => (selected === null ? null : [selected]), null);
   const selProseJob = new Background('proseStats', () => (selected === null ? null : [selected]), null);
   const selGenkouJob = new Background('genkou', () => (selected === null ? null : [selected, genkouOpts]), null);
-  // 形態素解析は「形態素・品詞」と「読み・打鍵数」のカードで共有する（undefined は辞書を読み込み中、null は読み込めなかった）
+  // 形態素解析は「形態素・品詞」「頻出語」「読み・打鍵数」のカードで共有する（undefined は辞書を読み込み中、null は読み込めなかった）
   const morphJob = new Background('morph', () => [text], undefined);
   const selMorphJob = new Background('morph', () => (selected === null ? null : [selected]), null);
   const confusableJob = new Background('findConfusables', () => [text], []);
@@ -128,7 +145,7 @@
   // カードの並び順。列の数は置かれた場所の幅で決め、i 番目のカードを i mod 列数 の列に積む
   const cards = [
     countsCard, widthCard, bytesCard, meterCard, readingCard, tokenCard, kanaCard, genkouCard,
-    proseCard, compressCard, qrCard, distinctCard, posCard, flaggedCard, kindsCard,
+    proseCard, compressCard, qrCard, distinctCard, posCard, wordFreqCard, flaggedCard, kindsCard,
   ];
   /** この幅以上で2列・3列にする */
   const COLUMN_BREAKPOINTS = [560, 840];
@@ -142,7 +159,7 @@
 <!--
   カードは上の順に並べる。列ごとに縦に積み（行で揃えると、低いカードの下に不揃いな隙間ができるため）、
   n 列のときは i 番目のカードを i mod n 列目に置く。カードを足すときは cards に1つ足すだけでいい。
-  中身が伸びるカード（品詞・見えない文字・文字種の内訳）は最後のほうに置き、伸びても他のカードが動かないようにする。
+  中身が伸びるカード（品詞・頻出語・見えない文字・文字種の内訳）は最後のほうに置き、伸びても他のカードが動かないようにする。
 -->
 {#snippet countsCard()}
   <section class="panel">
@@ -165,7 +182,7 @@
 {/snippet}
 
 {#snippet widthCard()}
-  <WidthCard {text} {selected} bind:ambiguousWide={settings.ambiguousWide} />
+  <WidthCard {text} {selected} bind:ambiguousWide={settings.ambiguousWide} {onjumpLine} />
 {/snippet}
 
 {#snippet bytesCard()}
@@ -219,6 +236,10 @@
   <PosCard morph={morphJob.current} sel={selMorphJob.current} />
 {/snippet}
 
+{#snippet wordFreqCard()}
+  <WordFreqCard morph={morphJob.current} sel={selMorphJob.current} />
+{/snippet}
+
 {#snippet compressCard()}
   <CompressCard {text} {selected} />
 {/snippet}
@@ -234,11 +255,23 @@
 {#snippet genkouCard()}
   <section class="panel">
     <h2>原稿用紙</h2>
-    <div class="segmented" role="radiogroup" aria-label="原稿用紙の種類">
-      {#each genkouPresets as p (p.value)}
-        <label><input type="radio" bind:group={settings.genkou} value={p.value} />{p.label}</label>
+    <select
+      class="meter-pick"
+      aria-label="原稿用紙のサイズ"
+      value={preset ? preset.value : 'custom'}
+      onchange={(e) => changeGenkouPreset(e.currentTarget.value)}
+    >
+      <option value="custom">自分で設定</option>
+      {#each GENKOU_PRESETS as p (p.value)}
+        <option value={p.value}>{p.label}</option>
       {/each}
-    </div>
+    </select>
+    {#if !preset}
+      <div class="meter-custom">
+        <label>1行<input type="number" min="1" max="500" bind:value={settings.genkouCols} />字</label>
+        <label>1枚<input type="number" min="1" max="500" bind:value={settings.genkouRows} />行</label>
+      </div>
+    {/if}
     <p class="big-result">
       <strong><Num value={genkou.pages} sel={sel && sel.genkou.pages} /></strong> 枚
       {#if genkou.pages > 0}
@@ -246,7 +279,8 @@
       {/if}
     </p>
     <p class="muted small">
-      {preset.cols}字×{preset.rows}行で全 <Num value={genkou.lines} sel={sel && sel.genkou.lines} /> 行・文字の入ったマス
+      {genkouOpts.cols}字×{genkouOpts.rows}行（{fmt(genkouOpts.cols * genkouOpts.rows)}字）で全
+      <Num value={genkou.lines} sel={sel && sel.genkou.lines} /> 行・文字の入ったマス
       <Num value={genkou.filledCells} sel={sel && sel.genkou.filledCells} />
     </p>
     <div class="checks">
@@ -268,6 +302,30 @@
       <dd><Num value={prose.avgSentence} sel={sel && sel.prose.avgSentence} digits={1} /></dd>
       <dt>いちばん長い文</dt>
       <dd><Num value={prose.maxSentence} sel={sel && sel.prose.maxSentence} /></dd>
+      {#if prose.maxSentence > 0 && onjumpLongestSentence}
+        <dd class="max">
+          <button
+            type="button"
+            class="jump-link"
+            onclick={() => onjumpLongestSentence(prose.maxSentenceRange, prose.maxSentenceIndex)}
+          >
+            いちばん長い文へ移動
+          </button>
+        </dd>
+      {/if}
+      <dt>いちばん長い行</dt>
+      <dd><Num value={prose.maxLineChars} sel={sel && sel.prose.maxLineChars} /></dd>
+      {#if prose.maxLineNo > 0}
+        <dd class="max">
+          {#if onjumpLine}
+            <button type="button" class="jump-link" onclick={() => onjumpLine(prose.maxLineNo)}>
+              {fmt(prose.maxLineNo)} 行目へ移動
+            </button>
+          {:else}
+            {fmt(prose.maxLineNo)} 行目
+          {/if}
+        </dd>
+      {/if}
     </dl>
   </section>
 {/snippet}
@@ -279,24 +337,25 @@
       <ul class="flagged">
         {#each flaggedRows as r (r.cp)}
           <li>
-            <span class="badge">{r.info?.abbr ?? hex(r.cp)}</span>
-            <span class="mono">{hex(r.cp)}</span>
-            <span>{r.info?.name ?? '未割り当て・書式用の文字'}</span>
-            <span class="n">× <Num value={r.n} sel={r.sel} /></span>
+            <button type="button" class="flagged-row" onclick={() => onjumpFlagged?.(r.cp)}>
+              <span class="badge">{r.info?.abbr ?? hex(r.cp)}</span>
+              <span class="mono">{hex(r.cp)}</span>
+              <span class="flagged-label">{r.info?.name ?? '未割り当て・書式用の文字'}</span>
+              <span class="n">× <Num value={r.n} sel={r.sel} /></span>
+            </button>
           </li>
         {/each}
         {#each confusableRows as r (r.key)}
           <li>
-            <span class="badge confusable">{r.text}</span>
-            <span class="mono">{hex(r.cp)}</span>
-            <span>{r.label}</span>
-            <span class="n">× <Num value={r.n} sel={r.sel} /></span>
+            <button type="button" class="flagged-row" onclick={() => onjumpConfusable?.(r.key)}>
+              <span class="badge confusable">{r.text}</span>
+              <span class="mono">{hex(r.cp)}</span>
+              <span class="flagged-label">{r.label}</span>
+              <span class="n">× <Num value={r.n} sel={r.sel} /></span>
+            </button>
           </li>
         {/each}
       </ul>
-      {#if flaggedRows.length}
-        <p class="note">赤い印のクリックで選択</p>
-      {/if}
     {:else}
       <p class="muted">なし</p>
     {/if}

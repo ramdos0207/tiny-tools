@@ -8,6 +8,23 @@
 
 import { eachGrapheme, isHalfWidthCodePoint } from './chars';
 
+export interface GenkouPreset {
+  value: string;
+  label: string;
+  cols: number;
+  rows: number;
+}
+
+export const GENKOU_PRESETS: GenkouPreset[] = [
+  { value: '400', label: '400字詰め（20字×20行）', cols: 20, rows: 20 },
+  { value: '200', label: '200字詰め（20字×10行）', cols: 20, rows: 10 },
+  { value: '150', label: '150字詰め（15字×10行）', cols: 15, rows: 10 },
+  { value: '40x30', label: '1,200字（40字×30行）', cols: 40, rows: 30 },
+  { value: '40x34', label: '1,360字（40字×34行・公募）', cols: 40, rows: 34 },
+  { value: '40x40', label: '1,600字（40字×40行）', cols: 40, rows: 40 },
+  { value: '42x34', label: '1,428字（42字×34行・文庫）', cols: 42, rows: 34 },
+];
+
 export interface GenkouOptions {
   cols: number;
   rows: number;
@@ -61,7 +78,8 @@ function toCells(paragraph: string, pairHalfwidth: boolean): string[] {
 
 export function simulateGenkou(raw: string, opts: GenkouOptions): GenkouResult {
   const text = raw.replace(/\r\n?/g, '\n');
-  const { cols, rows } = opts;
+  const cols = Math.max(1, Math.floor(opts.cols) || 1);
+  const rows = Math.max(1, Math.floor(opts.rows) || 1);
   let lines = 0;
   let filledCells = 0;
   if (text !== '') {

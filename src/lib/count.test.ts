@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flaggedCodePoints, graphemeWidth } from './chars';
-import { breakdown, measure, proseStats, splitSentences } from './count';
+import { breakdown, lineRange, measure, proseStats, splitSentences, splitSentenceSpans } from './count';
 import { columnWidth, summarizeLines, zenkakuWidth } from './width';
 import { simulateGenkou } from './genkou';
 import { kanjiClass } from './kanji';
@@ -193,7 +193,16 @@ describe('sentences', () => {
     expect(splitSentences('Pi is 3.14. Yes.')).toEqual(['Pi is 3.14.', 'Yes.']);
   });
 
-  it('computes averages', () => {
-    expect(proseStats('あいう。えお。\n\nか')).toMatchObject({ sentences: 3, paragraphs: 2, avgSentence: 8 / 3, maxSentence: 4 });
+  it('computes averages and longest line / sentence ranges', () => {
+    const text = 'あいう。えお。\n\nかきくけこ';
+    const p = proseStats(text);
+    expect(p).toMatchObject({ sentences: 3, paragraphs: 2, avgSentence: 12 / 3, maxSentence: 5, maxLineChars: 7, maxLineNo: 1 });
+    expect(text.slice(p.maxSentenceRange!.start, p.maxSentenceRange!.end)).toBe('かきくけこ');
+    expect(splitSentenceSpans('  あ。  い。').map((s) => [s.text, s.start, s.end])).toEqual([
+      ['あ。', 2, 4],
+      ['い。', 6, 8],
+    ]);
+    expect(lineRange('ab\r\ncde\nf', 2)).toEqual({ start: 4, end: 7 });
+    expect(lineRange('ab\ncde', 3)).toBeNull();
   });
 });
