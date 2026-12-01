@@ -20,10 +20,31 @@ const URLS: Record<DictName, string> = {
   base, check, tid, tid_pos, tid_map, cc, unk, unk_pos, unk_map, unk_char, unk_compat, unk_invoke,
 };
 
+function decodeDataUrl(url: string): ArrayBuffer {
+  const comma = url.indexOf(',');
+  if (comma < 0) throw new Error('Invalid data URL');
+  const meta = url.slice(5, comma);
+  const body = url.slice(comma + 1);
+  if (meta.endsWith(';base64')) {
+    const bin = atob(body);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  return new TextEncoder().encode(decodeURIComponent(body)).buffer;
+}
+
 export async function fetchGzip(url: string): Promise<ArrayBuffer> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const buf = await res.arrayBuffer();
+  // 小さい .dat.gz は Vite が data: URL としてインライン化する。
+  // CSP の connect-src 'self' でブロックされないよう、data: URL は fetch せず直接デコードする
+  let buf: ArrayBuffer;
+  if (url.startsWith('data:')) {
+    buf = decodeDataUrl(url);
+  } else {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    buf = await res.arrayBuffer();
+  }
   // サーバーが .gz に Content-Encoding: gzip を付けて送ってくると、ブラウザが展開したものが届く。
   // gzip のマジックナンバーで始まっているときだけ自分で展開する
   const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
