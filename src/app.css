@@ -1,0 +1,460 @@
+/* デザインルールは .claude/rules/design.md を参照 */
+
+:root {
+  --bg: #ffffff;
+  --surface: #f3f5f7;
+  --text: #1f2328;
+  --muted: #6b7280;
+  --border: #d9dce1;
+  /* 文字・線・フォーカス用 */
+  --accent: #005bac;
+  /* 重要なボタンの塗り（上に白文字を載せる） */
+  --accent-fill: #005bac;
+  --accent-soft: #e8f0f8;
+  --tertiary: #ff7f27;
+  --add-text: #1a7f37;
+  --add-bg: #e6ffec;
+  --add-strong: #abf2bc;
+  --del-text: #cf222e;
+  --del-bg: #ffebe9;
+  --del-strong: #ffc1bc;
+  --radius: 4px;
+  --mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK JP",
+    monospace;
+  --sans:
+    "IBM Plex Sans Variable", "IBM Plex Sans JP", system-ui, -apple-system,
+    "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181e;
+    --surface: #1e232b;
+    --text: #e6e8eb;
+    --muted: #9aa3ae;
+    --border: #2f3640;
+    /* #005bac は暗い背景だと沈むので、文字・線には明るい版を使う */
+    --accent: #5ea8eb;
+    --accent-soft: #10263d;
+    --add-text: #3fb950;
+    --add-bg: #12261a;
+    --add-strong: #1f5130;
+    --del-text: #f85149;
+    --del-bg: #2d1517;
+    --del-strong: #6b2328;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.6;
+  font-weight: 400;
+  font-feature-settings: "palt";
+  letter-spacing: 0.05em;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+  text-spacing-trim: trim-start;
+  text-autospace: normal;
+  text-wrap: pretty;
+}
+
+/* 等幅（入力欄・差分表示）は桁や字送りを揃えたいので、本文用の組版設定を外す */
+textarea,
+table.diff td.code,
+table.diff td.ln {
+  font-weight: 400;
+  font-feature-settings: normal;
+  letter-spacing: 0;
+  word-break: normal;
+  text-spacing-trim: space-all;
+  text-autospace: no-autospace;
+  text-wrap: wrap;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- header ---------- */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  height: 52px;
+  background: var(--bg);
+  border-bottom: 2px solid var(--border);
+}
+.site-header .brand {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.site-header nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.site-header nav a {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.site-header nav a:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+.site-header nav a[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+/* ---------- layout ---------- */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+h1 {
+  font-size: 24px;
+  margin: 0 0 4px;
+}
+.lead {
+  color: var(--muted);
+  margin: 0 0 20px;
+}
+.muted {
+  color: var(--muted);
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+@media (max-width: 760px) {
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .site-header {
+    gap: 12px;
+    padding: 0 12px;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.field-head label,
+.field-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+.field-head .count {
+  color: var(--muted);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+textarea {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  padding: 12px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.55;
+  tab-size: 4;
+}
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+/* 読み取り専用は枠線をやめて背景色で区別する */
+textarea[readonly] {
+  background: var(--surface);
+  border-color: transparent;
+}
+textarea.tall {
+  min-height: 360px;
+}
+
+/* ---------- controls ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 16px 0;
+}
+.toolbar .spacer {
+  flex: 1;
+}
+.toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 14px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.toolbar .segmented label {
+  padding: 3px 12px;
+  gap: 0;
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segmented label:has(input:checked) {
+  background: var(--accent-soft);
+  font-weight: 600;
+  color: var(--accent);
+}
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 4px 14px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* 重要なボタン: 枠線なしの単色塗り + 白文字 */
+button.primary {
+  border-color: transparent;
+  font-weight: 600;
+  background: var(--accent-fill);
+  color: #ffffff;
+}
+button.primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent-fill), #000 15%);
+}
+button.small {
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+/* ---------- home ---------- */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.card {
+  display: block;
+  padding: 20px;
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+.card:hover {
+  border-color: var(--accent);
+}
+.card h2 {
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+.card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------- 文字数カウント ---------- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.stat {
+  padding: 12px 16px;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+.stat .label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stat .value {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.stat.primary .value {
+  color: var(--accent);
+}
+
+/* ---------- diff ---------- */
+.summary {
+  display: flex;
+  font-weight: 600;
+  gap: 12px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.summary .add {
+  color: var(--add-text);
+}
+.summary .del {
+  color: var(--del-text);
+}
+
+.diff-output {
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg);
+}
+.diff-output .empty-state {
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+}
+
+table.diff {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+}
+table.diff col.ln {
+  width: 3.8em;
+}
+table.diff col.sign {
+  width: 1.6em;
+}
+table.diff td {
+  padding: 0 8px;
+  vertical-align: top;
+}
+table.diff td.ln {
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+  font-size: 12px;
+  padding-top: 1px;
+}
+table.diff td.sign {
+  user-select: none;
+  text-align: center;
+  padding: 0;
+}
+table.diff td.code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 空行でも行の高さを保つ */
+table.diff td.code::after {
+  content: "\200b";
+}
+table.split td.code + td.ln {
+  border-left: 2px solid var(--border);
+}
+
+table.diff .del {
+  background: var(--del-bg);
+}
+table.diff .ins {
+  background: var(--add-bg);
+}
+table.diff tr.del .sign {
+  color: var(--del-text);
+}
+table.diff tr.ins .sign {
+  color: var(--add-text);
+}
+table.diff .del .hl {
+  background: var(--del-strong);
+  border-radius: 2px;
+}
+table.diff .ins .hl {
+  background: var(--add-strong);
+  border-radius: 2px;
+}
+table.diff td.empty {
+  background: var(--surface);
+}
+table.diff tr.fold td {
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+  font-family: var(--sans);
+  font-size: 12px;
+  padding: 3px;
+}
