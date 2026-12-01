@@ -6,5 +6,10 @@ export default defineConfig({
   base: './',
   plugins: [svelte()],
   // Unicode / IVD のデータ（src/lib/unicode/data）は意図的に大きいチャンクにして遅延読み込みしている
-  build: { chunkSizeWarningLimit: 2000 },
+  // トークナイザーの辞書（o200k_base, 約 2.1MB）も同じく遅延読み込み
+  build: { chunkSizeWarningLimit: 2500 },
+  // トークナイザーの辞書（src/lib/tokens/data/*.bin）はアセットとして出力し、使うときに fetch する
+  assetsInclude: ['**/*.bin'],
+  // 重い計算は Web Worker（src/lib/analysis.worker.ts）で動かす。Worker の中でも Unicode のデータを遅延読み込みするので ES モジュールにする
+  worker: { format: 'es' },
 });

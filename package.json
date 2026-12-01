@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "build:unicode": "node scripts/build-unicode-data.mjs"
+    "build:unicode": "node scripts/build-unicode-data.mjs",
+    "build:jis": "node scripts/build-jis-data.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
@@ -23,6 +24,7 @@
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-sans-jp": "^5.3.1",
+    "gpt-tokenizer": "^4.1.2",
     "twitter-text": "^3.1.0"
   }
 }

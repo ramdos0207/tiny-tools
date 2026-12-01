@@ -116,7 +116,8 @@ const GC_GROUPS: [RegExp, string, string][] = [
 let scriptRegexes: [string, RegExp][] | null = null;
 const scriptCache = new Map<number, string | null>();
 
-function scriptOf(cp: number): string | null {
+/** 用字（Script）。共通（Common）・継承（Inherited）の文字は null */
+export function scriptOf(cp: number): string | null {
   const cached = scriptCache.get(cp);
   if (cached !== undefined) return cached;
   scriptRegexes ??= (scriptNames as string[]).flatMap((name): [string, RegExp][] => {
@@ -249,6 +250,9 @@ export function specialChar(cp: number): SpecialChar | null {
   if (SPECIAL[cp]) return SPECIAL[cp];
   if (cp < 0x20) return { abbr: C0[cp], name: `制御文字 ${C0[cp]}` };
   if (cp >= 0x80 && cp < 0xa0) return { abbr: hex(cp), name: 'C1 制御文字' };
+  // 対になっていないサロゲート（JavaScript の文字列には入りうるが、UTF-8 などにすると U+FFFD に置き換わる）
+  if (cp >= 0xd800 && cp <= 0xdbff) return { abbr: 'SURR', name: '対になっていない上位サロゲート（壊れた UTF-16）' };
+  if (cp >= 0xdc00 && cp <= 0xdfff) return { abbr: 'SURR', name: '対になっていない下位サロゲート（壊れた UTF-16）' };
   if (cp >= 0xfe00 && cp <= 0xfe0f) return { abbr: `VS${cp - 0xfe00 + 1}`, name: '異体字セレクタ' };
   if (cp >= 0xe0100 && cp <= 0xe01ef) return { abbr: `VS${cp - 0xe0100 + 17}`, name: '異体字セレクタ (IVS)' };
   if (cp >= 0xe0000 && cp <= 0xe007f) return { abbr: 'TAG', name: 'タグ文字' };

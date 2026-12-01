@@ -3,6 +3,7 @@
   import { hex, specialChar, type Grapheme } from '../../lib/chars';
   import { describeChar } from '../../lib/charInfo';
   import { loadIvd, vsNumber, type Ivd } from '../../lib/unicode/ivd';
+  import { JIS_LEVEL_LABELS, loadJis, type Jis } from '../../lib/unicode/jis';
   import {
     ALIAS_TYPES,
     BIDI_LABELS,
@@ -18,11 +19,13 @@
 
   let ucd: Ucd | null = $state.raw(null);
   let ivd: Ivd | null = $state.raw(null);
+  let jis: Jis | null = $state.raw(null);
   let failed = $state(false);
 
   onMount(() => {
     loadUcd().then((u) => (ucd = u), () => (failed = true));
     loadIvd().then((v) => (ivd = v), () => (failed = true));
+    loadJis().then((j) => (jis = j), () => (failed = true));
   });
 
   const detail = $derived(index !== null && index < gs.length ? describeChar(gs, index) : null);
@@ -36,6 +39,17 @@
     const selector = detail.variation?.selector ?? null;
     if (!variants.length && selector === null) return null;
     return { base, selector, variants, current: variants.find((v) => v.vs === selector) ?? null };
+  });
+
+  /** JIS X 0213 の水準・JIS X 0212 の補助漢字。どちらにもない漢字は「なし」、漢字以外で表にないものは出さない */
+  const jisLabels = $derived.by(() => {
+    if (!detail || !jis) return null;
+    const { x0213, x0212 } = jis.lookup(detail.text);
+    const out: { label: string; code: string }[] = [];
+    if (x0213) out.push({ label: x0213.level ? JIS_LEVEL_LABELS[x0213.level] : 'JIS X 0213 の非漢字', code: x0213.code });
+    if (x0212) out.push({ label: x0212.kanji ? '補助漢字' : '補助非漢字', code: x0212.code });
+    if (!out.length && !/^\p{Script=Han}/u.test(detail.text)) return null;
+    return out;
   });
 
   /** 見えない文字は、大きく表示しても分からないので略称で見せる */
@@ -80,6 +94,20 @@
             {/if}
           </dd>
         </div>
+        {#if jisLabels}
+          <div>
+            <dt>JIS 水準</dt>
+            <dd>
+              {#each jisLabels as j, k (k)}
+                {#if k > 0}・{/if}{j.label}（<span class="mono">{j.code}</span>）
+              {:else}
+                <span class="muted">
+                  第1〜第4水準・補助漢字のどれにもない漢字{#if detail.sjis}（Windows-31J の拡張漢字にはある）{/if}
+                </span>
+              {/each}
+            </dd>
+          </div>
+        {/if}
         <div><dt>HTML</dt><dd class="mono">{detail.html}</dd></div>
         <div><dt>JavaScript</dt><dd class="mono">{detail.js}</dd></div>
         <div><dt>URL</dt><dd class="mono">{detail.url ?? '（エンコードできません）'}</dd></div>
@@ -177,7 +205,7 @@
             </dl>
           </section>
         {/each}
-        <p class="muted small">Unicode {ucd?.version} / IVD {ivd?.version}</p>
+        <p class="muted small">Unicode {ucd?.version} / IVD {ivd?.version} / JIS X 0213:2004・JIS X 0212</p>
       {/if}
     </div>
   {:else}

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import CopyButton from '../../lib/CopyButton.svelte';
+  import { Background } from '../../lib/background.svelte';
   import { graphemes } from '../../lib/chars';
-  import { measure } from '../../lib/count';
+  import { countGraphemes, measure } from '../../lib/count';
+  import { NO_EXCLUDE, applyExclusions, findExclusions, markGraphemes, type ExcludeOptions } from '../../lib/exclude';
+  import { NORM_FORMS, normalizeText, type NormForm } from '../../lib/normalize';
   import { Persisted } from '../../lib/persisted.svelte';
   import { SAMPLE_TEXT } from '../../lib/sampleText';
   import Details from './Details.svelte';
-  import Num from './Num.svelte';
   import RenderView from './RenderView.svelte';
 
   const text = new Persisted('count.text', '');
@@ -14,10 +16,40 @@
   let selStart = $state(0);
   let selEnd = $state(0);
 
-  const stats = $derived(measure(text.current));
-  const selected = $derived(text.current.slice(selStart, selEnd));
-  const selectedStats = $derived(selected ? measure(selected) : null);
+  // 「数えないもの」を除いた、実際に数える文字列。選択範囲も同じように除いてから数える
+  const exclude = new Persisted<ExcludeOptions>('count.exclude', NO_EXCLUDE);
+  const excludeItems: { key: keyof ExcludeOptions; label: string; example: string }[] = [
+    { key: 'markdown', label: 'Markdown の記法', example: '# 見出し、**強調**、[リンク](https://…) など。リンクの文字は数える' },
+    { key: 'html', label: 'HTML のタグ', example: '<p>・<br>・<!-- コメント --> など。&amp; などの文字参照は1文字として数える' },
+    { key: 'url', label: 'URL', example: 'http:// か https:// で始まるもの' },
+    { key: 'aozora', label: 'ルビ・注記（青空文庫形式）', example: '｜漢字《かんじ》、漢字《かんじ》、［＃改ページ］。《《傍点》》は中身を数える' },
+    { key: 'pixiv', label: 'ルビ・タグ（pixiv 形式）', example: '[[rb:漢字 > かんじ]]、[newpage]、[chapter:見出し]、[[jumpuri:文字 > URL]] など' },
+    { key: 'trim', label: '前後の空白・改行', example: 'テキスト全体の先頭と末尾にある空白・改行' },
+  ];
+  const edits = $derived(findExclusions(text.current, exclude.current));
+  const excluded = $derived(edits.length ? applyExclusions(text.current, edits) : text.current);
+  // 正規化して数えるときは、除いた後の文字列を正規化する（入力欄はそのまま）
+  const normForm = new Persisted<NormForm | null>('count.normalize', null);
+  const counted = $derived(normalizeText(excluded, normForm.current));
+  const hasSelection = $derived(selStart < selEnd);
+  const selected = $derived(
+    hasSelection ? normalizeText(applyExclusions(text.current, edits, selStart, selEnd), normForm.current) : null,
+  );
+  // 正規化で変わる文字の数（入力欄全体について）
+  const normChangesJob = new Background(
+    'countNormalizeChanges',
+    () => (normForm.current ? [text.current, normForm.current] : null),
+    0,
+  );
+  // 数えるのは Web Worker で。計算が終わるまでは前の値を出しておく
+  const statsJob = new Background('measure', () => [counted], measure(''));
+  const selectedJob = new Background('measure', () => (selected === null ? null : [selected]), null);
+  const stats = $derived(statsJob.current);
+  const selectedStats = $derived(selectedJob.current);
   const gs = $derived(graphemes(text.current));
+  const marks = $derived(markGraphemes(gs, edits));
+  // 正規化すると文字数が変わることがあるので、除いた分は正規化する前の文字列で数える
+  const excludedChars = $derived(edits.length ? gs.length - (normForm.current ? countGraphemes(excluded) : stats.chars) : 0);
   // 改行を CRLF で数えるかなど、カード間で共有する設定
   const settings = new Persisted('count.settings', {
     crlf: false,
@@ -25,6 +57,8 @@
     pairHalfwidth: true,
     indent: false,
     ambiguousWide: true,
+    readCpm: 300,
+    readWpm: 150,
   });
   // 改行を CRLF で数えるときは、改行1つにつき1文字増える
   const crlfExtra = (s: { lines: number }) => (settings.current.crlf ? Math.max(0, s.lines - 1) : 0);
@@ -85,6 +119,20 @@
     updateSelection();
   }
 
+  /** 入力欄を正規化する（execCommand を使えるなら、元に戻せるように入力として置き換える） */
+  async function normalizeInput() {
+    const form = normForm.current;
+    if (!form || !textarea) return;
+    const next = text.current.normalize(form);
+    if (next === text.current) return;
+    textarea.focus();
+    textarea.select();
+    if (!document.execCommand('insertText', false, next)) text.current = next;
+    await tick();
+    textarea.setSelectionRange(0, 0);
+    updateSelection();
+  }
+
   function clear() {
     text.current = '';
     selStart = selEnd = 0;
@@ -101,11 +149,6 @@
 -->
 <div class="count-layout">
   <div class="toolbar count-toolbar">
-    <span class="muted">
-      {#if selectedStats}
-        選択中: <strong>{fmt(selectedStats.chars)}</strong> 文字（各欄は 選択範囲 / 全体）
-      {/if}
-    </span>
     <div class="count-actions">
       <CopyButton text={text.current} small={false} primary />
       <button onclick={clear}>クリア</button>
@@ -115,6 +158,12 @@
   <div class="field count-input">
     <div class="field-head">
       <label for="count-input">テキスト</label>
+      <!-- 選択のたびに入力欄の位置が動かないよう、もともとある見出しの行に1行で収める（はみ出す分は省略） -->
+      {#if selectedStats}
+        <span class="count count-selection">
+          選択中 <strong>{fmt(selectedStats.chars)}</strong> 文字（各欄は 選択範囲 / 全体）
+        </span>
+      {/if}
     </div>
     <textarea
       id="count-input"
@@ -129,6 +178,36 @@
       spellcheck="false"
     ></textarea>
     <button class="small count-sample" onclick={insertSample}>テスト用の文字を挿入</button>
+    <div class="count-exclude" role="group" aria-labelledby="count-exclude-label">
+      <span id="count-exclude-label" class="count-exclude-label">数えないもの</span>
+      {#each excludeItems as item (item.key)}
+        <label class="check" title={item.example}><input type="checkbox" bind:checked={exclude.current[item.key]} />{item.label}</label>
+      {/each}
+      {#if edits.length}
+        <p class="muted small">
+          {#if excludedChars > 0}{fmt(excludedChars)} 文字分を数えていません。{/if}表示欄では取り消し線で示します
+        </p>
+      {/if}
+    </div>
+    <div class="count-exclude" role="group" aria-labelledby="count-normalize-label">
+      <span id="count-normalize-label" class="count-exclude-label">正規化して数える</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="count-normalize-label">
+        <label><input type="radio" bind:group={normForm.current} value={null} />しない</label>
+        {#each NORM_FORMS as f (f.value)}
+          <label title={f.hint}><input type="radio" bind:group={normForm.current} value={f.value} />{f.value}</label>
+        {/each}
+      </div>
+      {#if normForm.current}
+        <p class="muted small">
+          {#if normChangesJob.current > 0}
+            {normForm.current} で {fmt(normChangesJob.current)} 文字が変わります。数えるときだけ変えて、入力欄はそのままです
+            <button class="small" onclick={normalizeInput}>入力欄を {normForm.current} にする</button>
+          {:else}
+            {normForm.current} にしても変わる文字はありません
+          {/if}
+        </p>
+      {/if}
+    </div>
   </div>
 
   <div class="count-tools">
@@ -136,14 +215,18 @@
       {#each items as item (item.label)}
         <div class="stat" class:primary={item.primary}>
           <div class="label">{item.label}</div>
-          <div class="value"><Num value={item.value} sel={item.sel ?? null} /></div>
+          <!-- 「/ 全体」は折り返すと高さが変わって入力欄が動くので、選択していないときも行を確保しておく -->
+          <div class="value">
+            {#if item.sel == null}{fmt(item.value)}{:else}<span class="num-sel">{fmt(item.sel)}</span>{/if}
+          </div>
+          <div class="stat-of">{#if item.sel != null}/ {fmt(item.value)}{/if}</div>
         </div>
       {/each}
     </div>
-    <Details text={text.current} selected={selected || null} {stats} bind:settings={settings.current} />
+    <Details text={counted} {selected} {stats} {selectedStats} bind:settings={settings.current} />
   </div>
 
   <div class="count-chars">
-    <RenderView {gs} {caretIndex} onpick={pick} />
+    <RenderView text={text.current} {gs} {marks} {caretIndex} onpick={pick} />
   </div>
 </div>

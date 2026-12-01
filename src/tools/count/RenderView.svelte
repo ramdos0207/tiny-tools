@@ -1,60 +1,77 @@
 <script lang="ts">
-  import { flaggedCodePoints, type Grapheme } from '../../lib/chars';
-  import { KANJI_CLASSES, kanjiClass, type KanjiClass } from '../../lib/kanji';
+  import { untrack } from 'svelte';
+  import { Background } from '../../lib/background.svelte';
+  import type { Grapheme } from '../../lib/chars';
+  import { KANJI_CLASSES, type KanjiClass } from '../../lib/kanji';
   import { Persisted } from '../../lib/persisted.svelte';
-  import { RENDER_LIMIT, renderGraphemes } from '../../lib/renderText';
+  import { LineView } from '../../lib/lineView';
+  import { RENDER_LIMIT, renderLines } from '../../lib/renderText';
   import CharInfo from './CharInfo.svelte';
 
   let {
+    text,
     gs,
+    marks,
     caretIndex,
     onpick,
-  }: { gs: Grapheme[]; caretIndex: number | null; onpick: (i: number) => void } = $props();
+  }: {
+    /** gs の元のテキスト */
+    text: string;
+    gs: Grapheme[];
+    marks?: Uint8Array;
+    caretIndex: number | null;
+    onpick: (i: number) => void;
+  } = $props();
 
   const kanjiColor = new Persisted('count.kanjiColor', true);
   let box: HTMLDivElement | undefined = $state();
+  let linesBox: HTMLDivElement | undefined = $state();
   let hoverIndex: number | null = $state(null);
 
-  const html = $derived(renderGraphemes(gs, kanjiColor.current));
+  const lines = $derived(renderLines(gs, kanjiColor.current, marks));
+  let view: LineView | null = null;
+  /** DOM を更新するたびに増える（印やスクロールの effect を、更新のあとに動かし直すため） */
+  let version = $state(0);
+
+  // 変わった行だけを作り直す
+  $effect(() => {
+    const l = lines;
+    if (!linesBox) return;
+    view ??= new LineView(linesBox);
+    view.update(l);
+    untrack(() => version++);
+  });
   const activeIndex = $derived(hoverIndex ?? caretIndex);
 
-  const counts = $derived.by(() => {
-    const kanji: Record<KanjiClass, number> = { g1: 0, g2: 0, g3: 0, g4: 0, g5: 0, g6: 0, sec: 0, jin: 0, out: 0 };
-    let flagged = 0;
-    for (const { text } of gs) {
-      const c = kanjiClass(text);
-      if (c) kanji[c]++;
-      flagged += flaggedCodePoints(text).length;
-    }
-    return { kanji, flagged };
-  });
+  const NO_KANJI: Record<KanjiClass, number> = { g1: 0, g2: 0, g3: 0, g4: 0, g5: 0, g6: 0, sec: 0, jin: 0, out: 0 };
+  const countsJob = new Background('renderCounts', () => [text], { kanji: NO_KANJI, flagged: 0 });
+  const counts = $derived(countsJob.current);
 
   // 今見ている文字に印を付ける
   $effect(() => {
-    void html;
+    void version;
     const i = activeIndex;
-    const el = i === null ? null : box?.querySelector(`[data-i="${i}"]`);
+    const el = i === null ? null : view?.elementAt(i);
     el?.classList.add('cur');
     return () => el?.classList.remove('cur');
   });
 
   // 入力欄のカーソルが動いたら、レンダリング欄もその文字が見える位置までスクロールする
   $effect(() => {
-    void html;
+    void version;
     const i = caretIndex;
     if (i === null || !box) return;
-    const el = box.querySelector<HTMLElement>(`[data-i="${i}"]`);
+    const el = view?.elementAt(i);
     if (!el) return;
-    const top = el.offsetTop;
-    if (top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight) {
+    // 行ごとの .line が offsetParent になるので、offsetTop ではなく表示欄の中での位置を測る
+    const rect = el.getBoundingClientRect();
+    const top = rect.top - box.getBoundingClientRect().top - box.clientTop + box.scrollTop;
+    if (top < box.scrollTop || top + rect.height > box.scrollTop + box.clientHeight) {
       box.scrollTop = top - box.clientHeight / 2;
     }
   });
 
-  function indexOf(e: Event): number | null {
-    const el = (e.target as Element | null)?.closest<HTMLElement>('[data-i]');
-    return el ? Number(el.dataset.i) : null;
-  }
+  const indexOf = (e: Event) => view?.indexOf(e.target) ?? null;
 
   const fmt = (n: number) => n.toLocaleString('ja-JP');
 </script>
@@ -81,7 +98,8 @@
       if (i !== null) onpick(i);
     }}
   >
-    {@html html}
+    <!-- 中身は LineView が直接書き換える（Svelte は触らない） -->
+    <div bind:this={linesBox}></div>
     {#if gs.length > RENDER_LIMIT}
       <p class="truncated">先頭の {fmt(RENDER_LIMIT)} 文字だけ表示しています</p>
     {/if}

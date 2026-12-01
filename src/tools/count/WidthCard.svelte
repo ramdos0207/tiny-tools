@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { loadUcd, type Ucd } from '../../lib/unicode/ucd';
-  import { columnWidth, summarizeLines, zenkakuWidth, type LineWidthSummary } from '../../lib/width';
+  import { Background } from '../../lib/background.svelte';
+  import { summarizeLines, type LineWidthSummary } from '../../lib/width';
   import Num from './Num.svelte';
 
   let {
@@ -13,17 +12,16 @@
   /** 表示幅はこのサイトの本文と同じ IBM Plex Sans (JP) で測る */
   const FAMILY = '"IBM Plex Sans Variable", "IBM Plex Sans JP", sans-serif';
 
-  let ucd: Ucd | null = $state.raw(null);
-  onMount(() => {
-    loadUcd().then((u) => (ucd = u));
-  });
-
-  const columnsOf = (s: string) =>
-    ucd ? summarizeLines(s, (line) => columnWidth(line, (cp) => ucd!.eaw(cp), ambiguousWide)) : null;
-  const zenkaku = $derived(summarizeLines(text, zenkakuWidth));
-  const columns = $derived(columnsOf(text));
-  const selZenkaku = $derived(selected ? summarizeLines(selected, zenkakuWidth) : null);
-  const selColumns = $derived(selected ? columnsOf(selected) : null);
+  // 全角換算と等幅の桁数は Web Worker で計算する（等幅の桁数は Unicode のデータを読み込むまで出さない）
+  const EMPTY: LineWidthSummary = { total: 0, max: 0, maxLine: 0 };
+  const zenkakuJob = new Background('zenkaku', () => [text], EMPTY);
+  const columnsJob = new Background('columns', () => [text, ambiguousWide], null);
+  const selZenkakuJob = new Background('zenkaku', () => (selected === null ? null : [selected]), null);
+  const selColumnsJob = new Background('columns', () => (selected === null ? null : [selected, ambiguousWide]), null);
+  const zenkaku = $derived(zenkakuJob.current);
+  const columns = $derived(columnsJob.current);
+  const selZenkaku = $derived(selZenkakuJob.current);
+  const selColumns = $derived(selColumnsJob.current);
 
   // 表示幅: canvas で測って「水」の送り幅で割る（CSS の ic 単位）。
   // フォントは文字に応じて分割読み込みされるので、読み込みが済んだら測り直す
@@ -44,7 +42,7 @@
     return summarizeLines(s, (line) => ctx.measureText(line).width / unit);
   }
   const ric = $derived(measureRic(text));
-  const selRic = $derived(selected ? measureRic(selected) : null);
+  const selRic = $derived(selected !== null ? measureRic(selected) : null);
 
   const fmt = (n: number, digits = 0) =>
     n.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
