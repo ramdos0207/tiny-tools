@@ -703,9 +703,9 @@ label.check {
     "panels panels";
   gap: 16px;
 }
-/* 横幅の広いツールは 2160px までは画面いっぱいに使う（端の余白は .container の padding だけ） */
+/* 横幅の広いツールは 3840px までは画面いっぱいに使う（端の余白は .container の padding だけ） */
 .container.wide {
-  max-width: 2160px;
+  max-width: 3840px;
 }
 
 /* 一番上のカウントは最も重要なので、3×2 で大きく見せる */
@@ -720,21 +720,26 @@ label.check {
 .count-layout .stat .label {
   font-size: 14px;
 }
+.count-layout .value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
 .count-layout .stat .value {
   font-size: min(40px, 22cqi);
   line-height: 1.2;
   white-space: nowrap;
 }
 .count-layout .stat-of {
-  min-height: 1.5em;
   font-size: 14px;
-  line-height: 1.5;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 /* 狭い画面では中身をそのままグリッドに並べる */
+.count-main,
 .count-tools,
 .count-chars {
   display: contents;
@@ -826,7 +831,8 @@ label.check {
     font-size: min(26px, 22cqi);
   }
 }
-/* 広い画面: 入力欄 | 主要ツール | 文字情報。画面の高さに収め、列ごとにスクロールする。
+/* 広い画面: 入力欄 | 主要ツール | 文字情報。主要ツールの列は下に伸ばしてページごとスクロールし、
+   入力欄と文字情報の列は画面の高さに収め、最初の位置に貼り付けて動かさない。
    主要ツールのカードは3列のまま並べたいので、詳細パネルが 840px 以上になる幅（約 1720px）から切り替える */
 @media (min-width: 1720px) {
   .container.wide {
@@ -834,17 +840,13 @@ label.check {
   }
   .count-layout {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      "toolbar tools chars"
-      "input tools chars";
-    /* ヘッダー (52px) とページの見出し・説明（約 115px）、下の余白 (24px) を引いて、ちょうど画面に収める */
-    height: calc(100dvh - 192px);
-    min-height: 600px;
+    grid-template-areas: "main tools chars";
+    align-items: start;
   }
   .count-toolbar {
     margin-top: 0;
   }
+  .count-main,
   .count-tools,
   .count-chars {
     display: flex;
@@ -852,15 +854,30 @@ label.check {
     gap: 16px;
     min-height: 0;
   }
+  .count-main,
+  .count-chars {
+    position: sticky;
+    /* --layout-top はレイアウトのページ先頭からの位置（CharCount.svelte で測る）。最初の位置のまま貼り付ける */
+    top: var(--layout-top, 122px);
+    /* 下の余白 24px を残して画面に収まる高さ */
+    height: calc(100dvh - var(--layout-top, 122px) - 24px);
+    min-height: 600px;
+  }
+  .count-main {
+    grid-area: main;
+  }
   .count-tools {
     grid-area: tools;
-    overflow-y: auto;
   }
   .count-chars {
     grid-area: chars;
   }
   .count-panels {
     margin-top: 0;
+  }
+  .count-input {
+    flex: 1 1 0;
+    min-height: 0;
   }
   .count-input textarea {
     flex: 1;
@@ -961,16 +978,27 @@ dl.rows dd {
   color: var(--muted);
   white-space: nowrap;
 }
-/* 幅カード: 合計の下に「最も長い行」を小さく出す */
+/* 合計の下に補足（最も長い行・QR コードのマス数など）を小さく出す */
 dl.widths dd {
   white-space: nowrap;
 }
-dl.widths .unit {
+dl.rows .unit {
   margin-left: 3px;
   font-size: 13px;
   font-weight: 600;
 }
-dl.widths dd.max {
+dl.rows .unit:first-child {
+  margin: 0 3px 0 0;
+}
+/* 数字の代わりに出す短い文。見出し（dt）を押しつぶさないよう、狭めて折り返す */
+dl.rows dd .dd-note {
+  display: inline-block;
+  max-width: 10em;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+dl.rows dd.max {
   grid-column: 1 / -1;
   margin-top: -6px;
   font-size: 12px;
@@ -1107,6 +1135,39 @@ ul.kinds .pct {
 ul.kinds .bar {
   grid-column: 1 / -1;
   height: 4px;
+}
+
+/* 種類数カード: よく出る字 */
+.top-chars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.top-chars ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.top-chars li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 8px;
+  background: var(--bg);
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+.top-chars .char {
+  font-size: 16px;
+  font-weight: 600;
+}
+.top-chars .n {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 ul.flagged {

@@ -67,7 +67,7 @@
   <dl class="rows widths">
     {@render row('全角換算', '半角は 0.5 字', zenkaku, selZenkaku, '字', 1)}
     {@render row('等幅の桁数', '全角・広い字は 2 桁', columns, selColumns, '桁', 0)}
-    {@render row('表示幅', 'IBM Plex Sans JP・「水」の幅= 1', ric, selRic, 'ic', 2)}
+    {@render row('表示幅', '「水」の幅 = 1', ric, selRic, 'ic', 2)}
   </dl>
   <div class="checks">
     <label class="check"><input type="checkbox" bind:checked={ambiguousWide} />幅が曖昧な文字（○ ※ α など）を2桁にする</label>

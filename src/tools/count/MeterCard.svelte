@@ -63,6 +63,6 @@
     {/if}
   </Meter>
   {#if r.method === 'genkou'}
-    <p class="note">マス目の設定（半角英数字・段落の頭の字下げ）は「原稿用紙」カードと共通です</p>
+    <p class="note">マス目の設定は「原稿用紙」カードと共通</p>
   {/if}
 </section>

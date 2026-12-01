@@ -16,6 +16,18 @@
   let selStart = $state(0);
   let selEnd = $state(0);
 
+  // 広い画面では入力欄と表示欄の列をこの位置（ページの先頭からの距離）に貼り付け、ページをスクロールしても動かないようにする
+  let layout: HTMLDivElement | undefined = $state();
+  let layoutTop = $state(0);
+  function measureLayoutTop() {
+    if (layout) layoutTop = layout.getBoundingClientRect().top + window.scrollY;
+  }
+  $effect(() => {
+    measureLayoutTop();
+    // 見出しのフォントが読み込まれると高さが変わることがあるので、測り直す
+    document.fonts.ready.then(measureLayoutTop);
+  });
+
   // 「数えないもの」を除いた、実際に数える文字列。選択範囲も同じように除いてから数える
   const exclude = new Persisted<ExcludeOptions>('count.exclude', NO_EXCLUDE);
   const excludeItems: { key: keyof ExcludeOptions; label: string; example: string }[] = [
@@ -141,72 +153,76 @@
 </script>
 
 <svelte:document onselectionchange={onDocumentSelectionChange} />
+<svelte:window onresize={measureLayoutTop} />
 
 <!--
   幅が広いとき（1720px 以上）は「入力欄 | 主要ツール | 文字情報」の3カラム（主要ツールのカードはその中で3列）。
-  それより狭いときは、ラッパー（count-tools / count-chars）を display: contents にして従来の並びに戻す。
+  主要ツールの列は下に伸ばしてページごとスクロールし、入力欄と文字情報の列は最初の位置に貼り付けて動かさない（sticky）。
+  それより狭いときは、ラッパー（count-main / count-tools / count-chars）を display: contents にして従来の並びに戻す。
   並びは app.css の grid-template-areas で決めている。
 -->
-<div class="count-layout">
-  <div class="toolbar count-toolbar">
-    <div class="count-actions">
-      <CopyButton text={text.current} small={false} primary />
-      <button onclick={clear}>クリア</button>
-    </div>
-  </div>
-
-  <div class="field count-input">
-    <div class="field-head">
-      <label for="count-input">テキスト</label>
-      <!-- 選択のたびに入力欄の位置が動かないよう、もともとある見出しの行に1行で収める（はみ出す分は省略） -->
-      {#if selectedStats}
-        <span class="count count-selection">
-          選択中 <strong>{fmt(selectedStats.chars)}</strong> 文字（各欄は 選択範囲 / 全体）
-        </span>
-      {/if}
-    </div>
-    <textarea
-      id="count-input"
-      class="tall"
-      bind:this={textarea}
-      bind:value={text.current}
-      oninput={updateSelection}
-      onselect={updateSelection}
-      onclick={updateSelection}
-      onkeyup={updateSelection}
-      placeholder="ここにテキストを入力・貼り付け"
-      spellcheck="false"
-    ></textarea>
-    <button class="small count-sample" onclick={insertSample}>テスト用の文字を挿入</button>
-    <div class="count-exclude" role="group" aria-labelledby="count-exclude-label">
-      <span id="count-exclude-label" class="count-exclude-label">数えないもの</span>
-      {#each excludeItems as item (item.key)}
-        <label class="check" title={item.example}><input type="checkbox" bind:checked={exclude.current[item.key]} />{item.label}</label>
-      {/each}
-      {#if edits.length}
-        <p class="muted small">
-          {#if excludedChars > 0}{fmt(excludedChars)} 文字分を数えていません。{/if}表示欄では取り消し線で示します
-        </p>
-      {/if}
-    </div>
-    <div class="count-exclude" role="group" aria-labelledby="count-normalize-label">
-      <span id="count-normalize-label" class="count-exclude-label">正規化して数える</span>
-      <div class="segmented" role="radiogroup" aria-labelledby="count-normalize-label">
-        <label><input type="radio" bind:group={normForm.current} value={null} />しない</label>
-        {#each NORM_FORMS as f (f.value)}
-          <label title={f.hint}><input type="radio" bind:group={normForm.current} value={f.value} />{f.value}</label>
-        {/each}
+<div class="count-layout" bind:this={layout} style:--layout-top="{layoutTop}px">
+  <div class="count-main">
+    <div class="toolbar count-toolbar">
+      <div class="count-actions">
+        <CopyButton text={text.current} small={false} primary />
+        <button onclick={clear}>クリア</button>
       </div>
-      {#if normForm.current}
-        <p class="muted small">
-          {#if normChangesJob.current > 0}
-            {normForm.current} で {fmt(normChangesJob.current)} 文字が変わります。数えるときだけ変えて、入力欄はそのままです
-            <button class="small" onclick={normalizeInput}>入力欄を {normForm.current} にする</button>
-          {:else}
-            {normForm.current} にしても変わる文字はありません
-          {/if}
-        </p>
-      {/if}
+    </div>
+
+    <div class="field count-input">
+      <div class="field-head">
+        <label for="count-input">テキスト</label>
+        <!-- 選択のたびに入力欄の位置が動かないよう、もともとある見出しの行に1行で収める（はみ出す分は省略） -->
+        {#if selectedStats}
+          <span class="count count-selection">
+            選択中 <strong>{fmt(selectedStats.chars)}</strong> 文字（各欄は 選択範囲 / 全体）
+          </span>
+        {/if}
+      </div>
+      <textarea
+        id="count-input"
+        class="tall"
+        bind:this={textarea}
+        bind:value={text.current}
+        oninput={updateSelection}
+        onselect={updateSelection}
+        onclick={updateSelection}
+        onkeyup={updateSelection}
+        placeholder="ここにテキストを入力・貼り付け"
+        spellcheck="false"
+      ></textarea>
+      <button class="small count-sample" onclick={insertSample}>テスト用の文字を挿入</button>
+      <div class="count-exclude" role="group" aria-labelledby="count-exclude-label">
+        <span id="count-exclude-label" class="count-exclude-label">数えないもの</span>
+        {#each excludeItems as item (item.key)}
+          <label class="check" title={item.example}><input type="checkbox" bind:checked={exclude.current[item.key]} />{item.label}</label>
+        {/each}
+        {#if edits.length}
+          <p class="muted small">
+            {#if excludedChars > 0}{fmt(excludedChars)} 文字分を数えていません。{/if}表示欄では取り消し線で示します
+          </p>
+        {/if}
+      </div>
+      <div class="count-exclude" role="group" aria-labelledby="count-normalize-label">
+        <span id="count-normalize-label" class="count-exclude-label">正規化して数える</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="count-normalize-label">
+          <label><input type="radio" bind:group={normForm.current} value={null} />しない</label>
+          {#each NORM_FORMS as f (f.value)}
+            <label title={f.hint}><input type="radio" bind:group={normForm.current} value={f.value} />{f.value}</label>
+          {/each}
+        </div>
+        {#if normForm.current}
+          <p class="muted small">
+            {#if normChangesJob.current > 0}
+              {normForm.current} で {fmt(normChangesJob.current)} 文字が変わります。数えるときだけ変えて、入力欄はそのままです
+              <button class="small" onclick={normalizeInput}>入力欄を {normForm.current} にする</button>
+            {:else}
+              {normForm.current} にしても変わる文字はありません
+            {/if}
+          </p>
+        {/if}
+      </div>
     </div>
   </div>
 
@@ -215,11 +231,13 @@
       {#each items as item (item.label)}
         <div class="stat" class:primary={item.primary}>
           <div class="label">{item.label}</div>
-          <!-- 「/ 全体」は折り返すと高さが変わって入力欄が動くので、選択していないときも行を確保しておく -->
-          <div class="value">
-            {#if item.sel == null}{fmt(item.value)}{:else}<span class="num-sel">{fmt(item.sel)}</span>{/if}
+          <!-- 「/ 全体」は数字の行の右端に出す（行を増やすと選択のたびに高さが変わって入力欄が動くため） -->
+          <div class="value-row">
+            <div class="value">
+              {#if item.sel == null}{fmt(item.value)}{:else}<span class="num-sel">{fmt(item.sel)}</span>{/if}
+            </div>
+            {#if item.sel != null}<div class="stat-of">/ {fmt(item.value)}</div>{/if}
           </div>
-          <div class="stat-of">{#if item.sel != null}/ {fmt(item.value)}{/if}</div>
         </div>
       {/each}
     </div>

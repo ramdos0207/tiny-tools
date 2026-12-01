@@ -5,7 +5,7 @@ const graphemeSegmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 const wordSegmenter = new Intl.Segmenter('ja', { granularity: 'word' });
 const encoder = new TextEncoder();
 
-/** 見た目の1文字（絵文字や結合文字も1文字）として数える */
+/** 書記素数（絵文字や結合文字の並びも1と数える） */
 export function countGraphemes(text: string): number {
   let n = 0;
   for (const _ of graphemeSegmenter.segment(text)) n++;
@@ -19,7 +19,7 @@ export function countWords(text: string): number {
 }
 
 export interface TextStats {
-  /** 書記素数（見た目の1文字を1と数える） */
+  /** 書記素数 */
   chars: number;
   codePoints: number;
   /** JavaScript の String.prototype.length（UTF-16 のコード単位数） */

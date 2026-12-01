@@ -19,7 +19,7 @@ export type CountMethod =
   | 'genkou';
 
 export const COUNT_METHODS: { value: CountMethod; label: string; unit: string }[] = [
-  { value: 'graphemes', label: '書記素数（見た目の文字数）', unit: '字' },
+  { value: 'graphemes', label: '書記素数', unit: '字' },
   { value: 'noNewline', label: '改行を除く', unit: '字' },
   { value: 'noSpace', label: '空白・改行を除く', unit: '字' },
   { value: 'codePoints', label: 'コードポイント数', unit: '字' },
@@ -92,28 +92,28 @@ export const LIMIT_PRESETS: LimitPreset[] = [
     name: 'X（旧Twitter）',
     max: 280,
     method: 'x',
-    note: 'twitter-text で数える。全角は 2、半角は 1、URL は長さによらず 23。全角だけなら 140 字',
+    note: '全角 2・半角 1・URL 23 で数える（twitter-text）',
   },
-  { id: 'x-premium', name: 'X Premium', max: 25000, method: 'x', note: 'X 方式で数える。全角だけなら 12,500 字' },
-  { id: 'bluesky', name: 'Bluesky', max: 300, method: 'graphemes', note: '見た目の文字数（書記素）で数える' },
+  { id: 'x-premium', name: 'X Premium', max: 25000, method: 'x', note: 'X 方式' },
+  { id: 'bluesky', name: 'Bluesky', max: 300, method: 'graphemes', note: '書記素数' },
   {
     id: 'misskey',
     name: 'Misskey',
     max: 3000,
     method: 'utf16',
-    note: 'UTF-16 のコード単位数で数える（絵文字は 2 字以上）。上限はサーバーによって違い、3,000 は misskey.io など',
+    note: 'UTF-16 のコード単位数。上限はサーバーごとに違う',
   },
   {
     id: 'mastodon',
     name: 'Mastodon',
     max: 500,
     method: 'mastodon',
-    note: 'URL は 23 字、リモートのメンションは @ユーザー名 だけ数える。上限はサーバーによって違う',
+    note: 'URL は 23 字。上限はサーバーごとに違う',
   },
-  { id: 'threads', name: 'Threads', max: 500, method: 'graphemes', note: '数え方は公開されていないので、見た目の文字数で数えた目安' },
-  { id: 'instagram', name: 'Instagram のキャプション', max: 2200, method: 'graphemes', note: '見た目の文字数で数えた目安' },
-  { id: 'youtube-title', name: 'YouTube のタイトル', max: 100, method: 'graphemes', note: '見た目の文字数で数えた目安' },
-  { id: 'youtube-description', name: 'YouTube の概要欄', max: 5000, method: 'utf8', note: 'UTF-8 のバイト数で数える（日本語は 1 字 3 バイト）' },
+  { id: 'threads', name: 'Threads', max: 500, method: 'graphemes', note: '書記素数（数え方は非公開）' },
+  { id: 'instagram', name: 'Instagram のキャプション', max: 2200, method: 'graphemes', note: '書記素数' },
+  { id: 'youtube-title', name: 'YouTube のタイトル', max: 100, method: 'graphemes', note: '書記素数' },
+  { id: 'youtube-description', name: 'YouTube の概要欄', max: 5000, method: 'utf8', note: 'UTF-8 のバイト数' },
 ];
 
 /** メーターの設定。preset が 'custom' のときは max・min・method を使う */

@@ -2,8 +2,13 @@
   import { hex, specialChar } from '../../lib/chars';
   import { Background } from '../../lib/background.svelte';
   import { breakdown, proseStats, type TextStats } from '../../lib/count';
+  import CompressCard from './CompressCard.svelte';
+  import DistinctCard from './DistinctCard.svelte';
+  import KanaCard from './KanaCard.svelte';
   import MeterCard from './MeterCard.svelte';
   import Num from './Num.svelte';
+  import PosCard from './PosCard.svelte';
+  import QrCard from './QrCard.svelte';
   import ReadingCard from './ReadingCard.svelte';
   import TokenCard from './TokenCard.svelte';
   import WidthCard from './WidthCard.svelte';
@@ -61,6 +66,9 @@
   const selBdJob = new Background('breakdown', () => (selected === null ? null : [selected]), null);
   const selProseJob = new Background('proseStats', () => (selected === null ? null : [selected]), null);
   const selGenkouJob = new Background('genkou', () => (selected === null ? null : [selected, genkouOpts]), null);
+  // 形態素解析は「形態素・品詞」と「読み・打鍵数」のカードで共有する（undefined は辞書を読み込み中、null は読み込めなかった）
+  const morphJob = new Background('morph', () => [text], undefined);
+  const selMorphJob = new Background('morph', () => (selected === null ? null : [selected]), null);
   const confusableJob = new Background('findConfusables', () => [text], []);
   const selConfusableJob = new Background('findConfusables', () => (selected === null ? null : [selected]), null);
 
@@ -118,7 +126,10 @@
   const pct = (r: number) => `${(r * 100).toFixed(1)}%`;
 
   // カードの並び順。列の数は置かれた場所の幅で決め、i 番目のカードを i mod 列数 の列に積む
-  const cards = [countsCard, widthCard, bytesCard, meterCard, readingCard, tokenCard, genkouCard, proseCard, flaggedCard, kindsCard];
+  const cards = [
+    countsCard, widthCard, bytesCard, meterCard, readingCard, tokenCard, kanaCard, genkouCard,
+    proseCard, compressCard, qrCard, distinctCard, posCard, flaggedCard, kindsCard,
+  ];
   /** この幅以上で2列・3列にする */
   const COLUMN_BREAKPOINTS = [560, 840];
   let panelsWidth = $state(0);
@@ -131,7 +142,7 @@
 <!--
   カードは上の順に並べる。列ごとに縦に積み（行で揃えると、低いカードの下に不揃いな隙間ができるため）、
   n 列のときは i 番目のカードを i mod n 列目に置く。カードを足すときは cards に1つ足すだけでいい。
-  中身が伸びるカード（見えない文字・文字種の内訳）は最後のほうに置き、伸びても他のカードが動かないようにする。
+  中身が伸びるカード（品詞・見えない文字・文字種の内訳）は最後のほうに置き、伸びても他のカードが動かないようにする。
 -->
 {#snippet countsCard()}
   <section class="panel">
@@ -139,13 +150,13 @@
     <dl class="rows">
       <dt>改行を除く</dt>
       <dd><Num value={stats.charsNoNewline} sel={sel && sel.stats.charsNoNewline} /></dd>
-      <dt>空白・改行を除く<span class="sub">全角スペース・タブも除く</span></dt>
+      <dt>空白・改行を除く</dt>
       <dd><Num value={stats.charsNoSpace} sel={sel && sel.stats.charsNoSpace} /></dd>
       <dt>記号・空白・改行を除く</dt>
       <dd><Num value={stats.charsNoSpacePunct} sel={sel && sel.stats.charsNoSpacePunct} /></dd>
-      <dt>行数<span class="sub">空行も含む</span></dt>
+      <dt>行数</dt>
       <dd><Num value={stats.lines} sel={sel && sel.stats.lines} /></dd>
-      <dt>単語数<span class="sub">日本語も単語に区切る</span></dt>
+      <dt>単語数</dt>
       <dd><Num value={stats.words} sel={sel && sel.stats.words} /></dd>
       <dt>単語数（空白区切り）</dt>
       <dd><Num value={stats.spaceWords} sel={sel && sel.stats.spaceWords} /></dd>
@@ -200,6 +211,26 @@
   <TokenCard {text} {selected} />
 {/snippet}
 
+{#snippet kanaCard()}
+  <KanaCard morph={morphJob.current} sel={selMorphJob.current} />
+{/snippet}
+
+{#snippet posCard()}
+  <PosCard morph={morphJob.current} sel={selMorphJob.current} />
+{/snippet}
+
+{#snippet compressCard()}
+  <CompressCard {text} {selected} />
+{/snippet}
+
+{#snippet qrCard()}
+  <QrCard {text} {selected} />
+{/snippet}
+
+{#snippet distinctCard()}
+  <DistinctCard {text} {selected} />
+{/snippet}
+
 {#snippet genkouCard()}
   <section class="panel">
     <h2>原稿用紙</h2>
@@ -231,9 +262,9 @@
     <dl class="rows">
       <dt>文の数</dt>
       <dd><Num value={prose.sentences} sel={sel && sel.prose.sentences} /></dd>
-      <dt>段落数<span class="sub">空行でない行の数</span></dt>
+      <dt>段落数<span class="sub">空行を除く</span></dt>
       <dd><Num value={prose.paragraphs} sel={sel && sel.prose.paragraphs} /></dd>
-      <dt>1文の平均の長さ<span class="sub">空白を除いた文字数</span></dt>
+      <dt>1文の平均の長さ</dt>
       <dd><Num value={prose.avgSentence} sel={sel && sel.prose.avgSentence} digits={1} /></dd>
       <dt>いちばん長い文</dt>
       <dd><Num value={prose.maxSentence} sel={sel && sel.prose.maxSentence} /></dd>
@@ -264,7 +295,7 @@
         {/each}
       </ul>
       {#if flaggedRows.length}
-        <p class="note">表示欄の赤い印をクリックすると、入力欄で選択します</p>
+        <p class="note">赤い印のクリックで選択</p>
       {/if}
     {:else}
       <p class="muted">なし</p>

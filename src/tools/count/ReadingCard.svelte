@@ -50,6 +50,6 @@
     <label><input type="number" min="1" step="10" bind:value={wordsPerMinute} />語/分（英語）</label>
   </div>
   <p class="note">
-    空白・改行を除いた {fmt((selUnits ?? units).chars)} 字{#if (selUnits ?? units).words}と英単語 {fmt((selUnits ?? units).words)} 語{/if}で計算
+    {fmt((selUnits ?? units).chars)} 字{#if (selUnits ?? units).words}・英単語 {fmt((selUnits ?? units).words)} 語{/if}で計算
   </p>
 </section>

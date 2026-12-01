@@ -4,12 +4,16 @@
 
 import { eachGrapheme, flaggedCodePoints } from './chars';
 import { findConfusables } from './confusables';
+import { compressStats } from './compress';
 import { breakdown, measure, proseStats } from './count';
+import { distinctStats } from './distinct';
 import { simulateGenkou } from './genkou';
 import { countEucJp, countIso2022Jp, countSjis, type EncodedCount } from './japaneseEncodings';
 import { kanjiClass, type KanjiClass } from './kanji';
 import { countBy } from './limits';
+import { analyzeMorph } from './morph';
 import { countNormalizeChanges } from './normalize';
+import { qrVersions } from './qr';
 import { readingUnits } from './reading';
 import { countGemma, countO200k } from './tokens';
 import { loadUcd } from './unicode/ucd';
@@ -46,6 +50,11 @@ export const tasks = {
   /** 辞書を読み込めなかったときは null */
   o200k: (text: string) => countO200k(text).catch(() => null),
   gemma: (text: string) => countGemma(text).catch(() => null),
+  /** 形態素解析。辞書を読み込めなかったときは null */
+  morph: (text: string) => analyzeMorph(text).catch(() => null),
+  compress: compressStats,
+  distinct: (text: string) => distinctStats(text),
+  qr: qrVersions,
   /** Shift_JIS・ISO-2022-JP・EUC-JP の順 */
   legacy: (text: string): (EncodedCount | null)[] => [countSjis(text), countIso2022Jp(text), countEucJp(text)],
   zenkaku: (text: string) => summarizeLines(text, zenkakuWidth),
